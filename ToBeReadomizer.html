@@ -2406,6 +2406,26 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
 
     const uid = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "").slice(0, 20) : Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
 
+    function aiKey(){
+      try { return window.localStorage.getItem("tbr-aikey") || cfg.aiApiKey || ""; }
+      catch(_) { return cfg.aiApiKey || ""; }
+    }
+
+    function addAiSettings(){
+      if (document.getElementById("tbrAiGear")) return;
+      const b = document.createElement("button");
+      b.id = "tbrAiGear"; b.type = "button"; b.title = "KI-Cover-Erkennung einrichten (Gemini-API-Schlüssel)";
+      b.textContent = "⚙";
+      b.style.cssText = "position:fixed;left:14px;bottom:14px;z-index:9000;width:40px;height:40px;border-radius:50%;border:1px solid rgba(128,128,128,.4);background:rgba(30,41,59,.85);color:#e2e8f0;font-size:1.2rem;cursor:pointer;padding:0;line-height:1;";
+      b.addEventListener("click", () => {
+        const k = window.prompt("Gemini-API-Schlüssel für die KI-Cover-Erkennung.\nKostenlos erstellen: aistudio.google.com/apikey\nDer Schlüssel wird nur in diesem Browser gespeichert.\n(Feld leeren und OK klicken = Schlüssel entfernen)", aiKey());
+        if (k === null) return;
+        try { k.trim() ? localStorage.setItem("tbr-aikey", k.trim()) : localStorage.removeItem("tbr-aikey"); } catch(_) {}
+        window.location.reload();
+      });
+      document.body.appendChild(b);
+    }
+
     function geminiSample(key){
       const MODEL = "gemini-2.0-flash";
       async function blobToBase64(blob){
@@ -2487,7 +2507,7 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
           };
           if (name === "user") return { async can(perm){ return perm === "data.write" ? mayWrite : false; } };
           if (name === "downloads") return { async save(o){ saveFile(o.filename, o.data); } };
-          if (name === "sample") return cfg.aiApiKey ? geminiSample(cfg.aiApiKey) : null;
+          if (name === "sample") { const k = aiKey(); return k ? geminiSample(k) : null; }
           return null;
         }
       };
@@ -2528,6 +2548,7 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
         if (allowed.length && !allowed.includes(String(user.email || "").toLowerCase())){ showOverlay(false); return; }
         if (ov) ov.remove();
         if (!window.claude) window.claude = buildClaude(user);
+        addAiSettings();
       } else {
         showOverlay(true);
       }
