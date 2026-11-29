@@ -2069,7 +2069,7 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
     if (!assets || !db){ toast("Hochladen ist hier nicht möglich."); return; }
     const imgs = [...files].filter(f => f.type.startsWith("image/"));
     if (!imgs.length){ toast("Bitte nur Bilddateien auswählen."); return; }
-    let done = 0, failed = 0;
+    let done = 0, failed = 0, lastErr = "";
     const prog = $("#progress");
     for (const f of imgs){
       prog.textContent = `Lade hoch … ${done + 1} von ${imgs.length}`;
@@ -2084,12 +2084,13 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
         }
       } catch(err){
         failed++;
+        lastErr = (err && (err.code || err.message)) || "unbekannter Fehler";
         if (err && err.code === "quota_exceeded") { toast("Speicher ist voll – lösche zuerst ein paar Bücher."); break; }
       }
     }
     prog.textContent = "";
     if (done) closeAdd();
-    toast(failed ? `${done} hochgeladen, ${failed} fehlgeschlagen.` : `${done} ${done === 1 ? "Buch" : "Bücher"} hinzugefügt.`);
+    toast(failed ? `${done} hochgeladen, ${failed} fehlgeschlagen (${lastErr}).` : `${done} ${done === 1 ? "Buch" : "Bücher"} hinzugefügt.`);
   }
 
   $("#file").addEventListener("change", e => { upload(e.target.files); e.target.value = ""; });
