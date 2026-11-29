@@ -7,5 +7,5 @@ window.FIREBASE_CONFIG = {
   projectId: "brandom-c47de",
   appId: "1:288640957614:web:75eb351660bf0342bb013f",
   // Optional: nur diese E-Mail-Adressen dürfen Bücher anlegen/ändern (leer = alle eingeloggten Google-Nutzer)
-  allowedEmails: []
+  allowedEmails: ["simon.walk78@gmail.com"]
 };
