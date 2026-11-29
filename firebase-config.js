@@ -9,8 +9,8 @@ window.FIREBASE_CONFIG = {
   // Optional: nur diese E-Mail-Adressen dürfen Bücher anlegen/ändern (leer = alle eingeloggten Google-Nutzer)
   allowedEmails: ["simon.walk78@gmail.com"],
   // Optional: Gemini-API-Schlüssel für die KI-Cover-Erkennung.
-  // EMPFOHLEN: Schlüssel NICHT hier eintragen (GitHub blockiert Commits mit Geheimnissen).
-  // Stattdessen in der App auf das ⚙-Symbol unten links klicken und den Schlüssel dort einfügen –
-  // er wird dann nur lokal in Ihrem Browser gespeichert. Kostenlos erstellen: https://aistudio.google.com/apikey
+  // Der Schlüssel wird bevorzugt aus Firestore (settings/ai) geladen – nur für allowedEmails lesbar.
+  // Dieses Feld dient nur als Ausweichoption (nicht empfohlen, da öffentlich sichtbar).
+  // Kostenlos erstellen: https://aistudio.google.com/apikey
   aiApiKey: ""
 };
