@@ -476,7 +476,7 @@
   <section class="sec lib" id="lib">
     <div class="group drop" id="drop" hidden>
       <label class="pill prominent"><span class="msr" aria-hidden="true">add_photo_alternate</span>Buchcover hinzufügen<input type="file" id="file" accept="image/*" multiple></label>
-      <span class="note">oder Bilder hierher ziehen. Claude prüft jedes Bild, erkennt Titel und Autor und markiert Bilder ohne Cover.</span>
+      <span class="note">oder Bilder hierher ziehen. Die KI prüft jedes Bild, erkennt Titel und Autor und markiert Bilder ohne Cover.</span>
       <div class="paste" id="upPaste" contenteditable="true" aria-label="Bild aus Zwischenablage als neues Buch einfügen" spellcheck="false" autocorrect="off" data-ph="Neues Buch aus Zwischenablage einfügen"></div>
       <div class="row" style="margin-top:10px"><button class="pill tint" id="checkAll" hidden><span class="msr" aria-hidden="true">image_search</span>Ungeprüfte Bilder prüfen</button><label class="pill tint" id="csvLabel" hidden><span class="msr" aria-hidden="true">upload_file</span>CSV / ZIP importieren<input type="file" id="csvFile" accept=".csv,.zip,text/csv,text/plain,application/zip,application/x-zip-compressed"></label><button class="pill tint" id="csvExportBtn" hidden><span class="msr" aria-hidden="true">table_view</span>Als CSV exportieren</button><button class="pill tint" id="exportDesk" hidden><span class="msr" aria-hidden="true">download</span>Für Desktop-App exportieren</button></div>
       <div class="progress" id="progress"></div>
@@ -1334,7 +1334,7 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
     $("#mkStep1").hidden = true; $("#mkStep2").hidden = false;
     $("#mkHead").textContent = "Welches Buch ist das?";
     if (!sample){ $("#mkMsg").textContent = "Gib Titel und Autor ein."; return; }
-    $("#mkMsg").textContent = "Claude erkennt das Buch …";
+    $("#mkMsg").textContent = "Die KI erkennt das Buch …";
     mk.ctl = new AbortController();
     try {
       const r = await sample.json(IDENT_PROMPT, { images: blob, modelTier: "default", signal: mk.ctl.signal });
@@ -2406,6 +2406,44 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
 
     const uid = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "").slice(0, 20) : Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
 
+    function geminiSample(key){
+      const MODEL = "gemini-2.0-flash";
+      async function blobToBase64(blob){
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        let s = ""; const chunk = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunk) s += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+        return btoa(s);
+      }
+      async function json(prompt, opts){
+        const blobs = opts && Array.isArray(opts.images) ? opts.images : (opts && opts.images ? [opts.images] : []);
+        const parts = [{ text: prompt }];
+        for (const b of blobs) parts.push({ inline_data: { mime_type: b.type || "image/jpeg", data: await blobToBase64(b) } });
+        let resp;
+        try {
+          resp = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent?key=" + encodeURIComponent(key), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0.1, responseMimeType: "application/json" } }),
+            signal: opts && opts.signal
+          });
+        } catch(e){
+          if (e && e.name === "AbortError") throw { code: "cancelled" };
+          throw { code: "network" };
+        }
+        if (!resp.ok){
+          if (resp.status === 429) throw { code: "rate_limited" };
+          if (resp.status === 401 || resp.status === 403) throw { code: "not_granted" };
+          throw { code: "http_" + resp.status };
+        }
+        const j = await resp.json();
+        let text = "";
+        try { text = (j.candidates[0].content.parts || []).map(p => p.text || "").join(""); } catch(_) { throw { code: "no_response" }; }
+        const m = text.match(/\{[\s\S]*\}/);
+        try { return JSON.parse(m ? m[0] : text); } catch(_) { throw { code: "parse" }; }
+      }
+      return { limits: async () => ({ images: true }), json };
+    }
+
     async function toDataUrl(blob){
       let img;
       try { img = await createImageBitmap(blob); }
@@ -2449,7 +2487,7 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
           };
           if (name === "user") return { async can(perm){ return perm === "data.write" ? mayWrite : false; } };
           if (name === "downloads") return { async save(o){ saveFile(o.filename, o.data); } };
-          if (name === "sample") return null;
+          if (name === "sample") return cfg.aiApiKey ? geminiSample(cfg.aiApiKey) : null;
           return null;
         }
       };
