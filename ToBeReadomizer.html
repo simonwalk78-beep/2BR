@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>ToBeReadomizer</title>
+<script src="firebase-config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wdth,wght@8..144,25..151,100..1000&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400..600,0..1,0&display=block" rel="stylesheet">
@@ -1181,7 +1182,7 @@ Beispiel: {"isCover": false, "title": "Der Process", "author": "Franz Kafka"}`;
 
   // ---------- Marking a book in the image ----------
   const mk = { book: null, sel: null, crop: null, drag: null, ctl: null };
-  const photoSrc = b => "/_blob/" + (b.photoAssetId || b.assetId);
+  const photoSrc = b => (b.photoAssetId && b.photoUrl) ? b.photoUrl : (b.photoAssetId ? "/_blob/" + b.photoAssetId : (b.url || "/_blob/" + b.assetId));
 
   function openMarker(){
     const b = books.find(x => x.id === currentId);
@@ -1368,7 +1369,7 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
   async function setCover(b, blob, extra){
     const a = await assets.upload(blob);
     const u = Object.assign({ assetId: a.id, url: a.url, isCover: true, checked: true }, extra || {});
-    if (!b.photoAssetId && b.assetId) u.photoAssetId = b.assetId;          // keep the original photo for re-marking
+    if (!b.photoAssetId && b.assetId) { u.photoAssetId = b.assetId; u.photoUrl = b.url || ""; }          // keep the original photo for re-marking
     else if (b.assetId && b.assetId !== b.photoAssetId) { try { await assets.delete(b.assetId); } catch(_){} }
     await db.collection("books").doc(b.id).update(u);
   }
@@ -1667,7 +1668,7 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
             blob = new Blob([blob], { type });
             const a = await assets.upload(blob);
             if (key === "cover"){ doc.assetId = a.id; doc.url = a.url; doc.isCover = !/kein/.test(r.coverState); }
-            else doc.photoAssetId = a.id;
+            else { doc.photoAssetId = a.id; doc.photoUrl = a.url; }
           } catch(_){ imgFail++; }
         }
       }
@@ -2146,6 +2147,11 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
     end.setUint32(12, cdSize, true); end.setUint32(16, off, true);
     return new Blob([...parts, ...central, end.buffer]);
   }
+  const blobSrc = id => {
+    const c = books.find(x => x.assetId === id && x.url); if (c) return c.url;
+    const p = books.find(x => x.photoAssetId === id && x.photoUrl); if (p) return p.photoUrl;
+    return "/_blob/" + id;
+  };
   async function exportDesktop(){
     if (!downloads) return;
     const btn = $("#exportDesk"), prog = $("#progress"); btn.disabled = true;
@@ -2157,7 +2163,7 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
       for (const id of ids){
         prog.textContent = `Exportiere Bild ${++n} von ${ids.length} …`;
         try {
-          const r = await fetch("/_blob/" + id); if (!r.ok) throw new Error("http");
+          const r = await fetch(blobSrc(id)); if (!r.ok) throw new Error("http");
           const blob = await r.blob();
           const u8 = new Uint8Array(await blob.arrayBuffer());
           entries.push({ name: "data/blobs/" + id, data: blob, crc: crc32(u8), size: u8.length });
@@ -2247,7 +2253,7 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
           btn.textContent = `Lade Bild ${++i} von ${withPics.length} …`;
           files[b.id] = {};
           const jobs = [["cover", b.url || "/_blob/" + b.assetId, ""]];
-          if (b.photoAssetId && b.photoAssetId !== b.assetId) jobs.push(["photo", "/_blob/" + b.photoAssetId, "-original"]);
+          if (b.photoAssetId && b.photoAssetId !== b.assetId) jobs.push(["photo", b.photoUrl || "/_blob/" + b.photoAssetId, "-original"]);
           for (const [key, src, suffix] of jobs){
             try {
               const r = await fetch(src); if (!r.ok) throw new Error("http");
@@ -2338,9 +2344,157 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
     });
   }
 
-  if (window.claude && claude.use) init();
-  else { $("#count").textContent = ""; $("#stage").innerHTML = `<div class="empty glass"><div><b>Vorschau</b>Öffne die App über ihren claude.ai-Link, um Bücher zu speichern.</div></div>`; }
+  let bootTries = 0;
+  (function boot(){
+    if (window.claude && window.claude.use) { init(); return; }
+    if (window.__tbrSetupMsg){
+      $("#count").textContent = "";
+      $("#stage").innerHTML = `<div class="empty glass"><div><b>Einrichtung nötig</b>${window.__tbrSetupMsg}</div></div>`;
+      return;
+    }
+    if (++bootTries > 300){
+      $("#count").textContent = "";
+      $("#stage").innerHTML = `<div class="empty glass"><div><b>Vorschau</b>Backend nicht erreichbar. Prüfe deine Internetverbindung und die firebase-config.js.</div></div>`;
+      return;
+    }
+    setTimeout(boot, 100);
+  })();
 })();
+</script>
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+  import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+  import { getFirestore, collection, doc, addDoc, updateDoc, deleteDoc, setDoc, onSnapshot, orderBy as fsOrderBy } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+  const cfg = window.FIREBASE_CONFIG || {};
+  if (!cfg.apiKey || !cfg.projectId) {
+    window.__tbrSetupMsg = "Trage in der Datei <b>firebase-config.js</b> deine Firebase-Zugangsdaten ein (apiKey, authDomain, projectId, appId). Anleitung: Firebase Console → Projekteinstellungen → Ihre Apps → Web-App → Config.";
+  } else {
+    const app = initializeApp({ apiKey: cfg.apiKey, authDomain: cfg.authDomain, projectId: cfg.projectId, appId: cfg.appId });
+    const auth = getAuth(app);
+    const fdb = getFirestore(app);
+    const allowed = Array.isArray(cfg.allowedEmails) ? cfg.allowedEmails.map(e => String(e).toLowerCase()) : [];
+
+    function makeDb(){
+      return {
+        collection(name){
+          const col = collection(fdb, name);
+          return {
+            orderBy(field, dir){
+              const q = fsOrderBy(col, field, dir || "asc");
+              return { onSnapshot(cb, err){ return onSnapshot(q, snap => cb(snap), err || (() => {})); } };
+            },
+            doc(id){
+              const d = doc(fdb, name, id);
+              return {
+                update(obj){ return updateDoc(d, obj); },
+                delete(){ return deleteDoc(d); }
+              };
+            },
+            add(obj){ return addDoc(col, obj); }
+          };
+        },
+        doc(path){
+          const d = doc(fdb, path);
+          return {
+            set(obj){ return setDoc(d, obj); },
+            onSnapshot(cb, err){ return onSnapshot(d, snap => cb({ exists: snap.exists(), id: snap.id, data: () => snap.data() }), err || (() => {})); }
+          };
+        }
+      };
+    }
+
+    const uid = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "").slice(0, 20) : Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+
+    async function toDataUrl(blob){
+      let img;
+      try { img = await createImageBitmap(blob); }
+      catch(_) {
+        img = await new Promise((res, rej) => {
+          const i = new Image();
+          i.onload = () => res(i);
+          i.onerror = () => rej(new Error("Bild konnte nicht gelesen werden"));
+          i.src = URL.createObjectURL(blob);
+        });
+      }
+      const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+      const max = 900, k = Math.min(1, max / Math.max(iw, ih));
+      const w = Math.max(1, Math.round(iw * k)), h = Math.max(1, Math.round(ih * k));
+      const c = document.createElement("canvas"); c.width = w; c.height = h;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      let q = 0.75, url;
+      do { url = c.toDataURL("image/jpeg", q); q -= 0.12; } while (url.length > 700000 && q > 0.3);
+      return url;
+    }
+
+    function saveFile(filename, data){
+      const blob = data instanceof Blob ? data : new Blob([data]);
+      const u = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = u; a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(u), 5000);
+    }
+
+    function buildClaude(user){
+      const mayWrite = !allowed.length || allowed.includes(String(user.email || "").toLowerCase());
+      return {
+        async use(name){
+          if (name === "db") return makeDb();
+          if (name === "assets") return {
+            async upload(blob){ return { id: uid(), url: await toDataUrl(blob) }; },
+            async delete(_id){}
+          };
+          if (name === "user") return { async can(perm){ return perm === "data.write" ? mayWrite : false; } };
+          if (name === "downloads") return { async save(o){ saveFile(o.filename, o.data); } };
+          if (name === "sample") return null;
+          return null;
+        }
+      };
+    }
+
+    function showOverlay(withButton){
+      let ov = document.getElementById("tbrLoginOverlay");
+      if (!ov){
+        ov = document.createElement("div"); ov.id = "tbrLoginOverlay";
+        ov.innerHTML = `
+          <style>
+            #tbrLoginOverlay{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(10,14,22,.72);backdrop-filter:blur(6px);}
+            #tbrLoginOverlay .box{background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:16px;padding:36px 32px;max-width:380px;width:88%;text-align:center;font-family:system-ui,sans-serif;}
+            #tbrLoginOverlay h2{margin:0 0 6px;font-size:1.3rem;}
+            #tbrLoginOverlay p{margin:0 0 20px;color:#94a3b8;font-size:.92rem;}
+            #tbrLoginOverlay button{border:none;border-radius:10px;padding:12px 24px;font-size:1rem;font-weight:600;background:#38bdf8;color:#0f172a;cursor:pointer;}
+            #tbrLoginOverlay button:hover{opacity:.85;}
+            #tbrLoginOverlay .err{margin-top:14px;color:#f87171;font-size:.85rem;}
+          </style>
+          <div class="box"><h2>ToBeReadomizer</h2><p>Melde dich mit Google an, um deine Bibliothek zu sehen und zu speichern.</p>
+          <button id="tbrLoginBtn">Mit Google anmelden</button><div class="err" id="tbrLoginErr"></div></div>`;
+        document.body.appendChild(ov);
+        ov.querySelector("#tbrLoginBtn").addEventListener("click", async () => {
+          ov.querySelector("#tbrLoginErr").textContent = "";
+          try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+          catch(e){ ov.querySelector("#tbrLoginErr").textContent = "Anmeldung fehlgeschlagen: " + (e && e.code ? e.code : "unbekannter Fehler"); }
+        });
+      }
+      ov.querySelector("button").hidden = !withButton;
+      ov.querySelector("p").textContent = withButton
+        ? "Melde dich mit Google an, um deine Bibliothek zu sehen und zu speichern."
+        : "Du bist mit diesem Konto nicht freigegeben. Frag die Betreiberin/den Betreiber der Seite nach Zugang.";
+    }
+
+    onAuthStateChanged(auth, user => {
+      const ov = document.getElementById("tbrLoginOverlay");
+      if (user){
+        if (allowed.length && !allowed.includes(String(user.email || "").toLowerCase())){ showOverlay(false); return; }
+        if (ov) ov.remove();
+        if (!window.claude) window.claude = buildClaude(user);
+      } else {
+        showOverlay(true);
+      }
+    });
+  }
 </script>
 </body>
 </html>
