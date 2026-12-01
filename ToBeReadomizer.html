@@ -905,6 +905,7 @@
     const unchecked = books.filter(b => !b.checked).length;
     $("#checkAll").hidden = !(canWrite && sample && unchecked && !checking);
     $("#checkAll").lastChild.textContent = `${unchecked} ungeprüfte${unchecked === 1 ? "s Bild" : " Bilder"} prüfen`;
+    window.__tbrBooks = { total: books.length, unchecked, sample: !!sample, canWrite, checking };
   }
 
   // ---------- Cover check with Claude ----------
@@ -2441,6 +2442,11 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
           else if (st === "missing_field") msg = "Das Dokument settings/ai existiert, aber ohne Feld „key“.\n\nSo ergänzst du es:\n1. Firebase Console → Firestore Database → Daten\n2. Sammlung „settings“ → Dokument „ai“ öffnen\n3. „Feld hinzufügen“: Name: key  ·  Typ: string  ·  Wert: dein Gemini-Schlüssel\n4. Speichern – die App aktualisiert sich dann selbst";
           else if (st === "timeout") msg = "Die Datenbank hat nicht rechtzeitig geantwortet.\n\nLade die Seite neu. Besteht das Problem weiter, prüfe deine Internetverbindung.";
           else msg = "Die Datenbank hat den Zugriff verweigert (" + (p.dataset.detail || "unbekannt") + ").\n\nLösung: Firebase Console → Firestore Database → Regeln → dort muss stehen:\nallow read, write: if request.auth != null && request.auth.token.email == \"simon.walk78@gmail.com\"";
+          const st2 = window.__tbrBooks;
+          if (st2){
+            msg += "\n\nBibliothek: " + st2.total + " B\u00fccher gesamt, " + st2.unchecked + " \u00fcngepr\u00fcft \u00b7 KI bereit: " + (st2.sample ? "ja" : "nein");
+            if (st2.sample && st2.unchecked) msg += "\n\nDer Button \u201eUngepr\u00fcfte Bilder pr\u00fcfen\u201c steht unten im Dialog \u201eBuch hinzuf\u00fcgen\u201c (neben CSV-Import).";
+          }
           window.alert("Status: " + t + "\n\n" + msg);
         });
         document.body.appendChild(p);
