@@ -2063,7 +2063,7 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
   });
 
   // ---------- Upload ----------
-  const niceTitle = name => name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+  const niceTitle = name => String(name || "").replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
 
   async function upload(files){
     if (!assets || !db){ toast("Hochladen ist hier nicht möglich."); return; }
@@ -2088,7 +2088,7 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
         if (err && err.code === "quota_exceeded") { toast("Speicher ist voll – lösche zuerst ein paar Bücher."); break; }
       }
     }
-    prog.textContent = "";
+    prog.textContent = failed ? `Fehler beim Upload: ${lastErr}` : "";
     if (done) closeAdd();
     toast(failed ? `${done} hochgeladen, ${failed} fehlgeschlagen (${lastErr}).` : `${done} ${done === 1 ? "Buch" : "Bücher"} hinzugefügt.`);
   }
