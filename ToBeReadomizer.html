@@ -2433,14 +2433,24 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
         p = document.createElement("button"); p.id = "tbrAiPill"; p.type = "button";
         p.style.cssText = "position:fixed;left:14px;bottom:14px;z-index:8999;border:none;border-radius:999px;padding:7px 14px;font-size:.82rem;font-weight:600;font-family:system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.3);color:#0f172a;";
         p.addEventListener("click", () => {
-          window.alert("Status der KI-Cover-Erkennung:\n\n" + (p.dataset.detail || p.textContent) + "\n\nDer Gemini-Schlüssel liegt in der Firebase Console unter Firestore Database \u2192 Daten \u2192 Sammlung \u201esettings\u201c \u2192 Dokument \u201eai\u201c \u2192 Feld \u201ekey\u201c.");
+          const st = p.dataset.state || "unknown";
+          const t = p.textContent;
+          let msg;
+          if (st === "ok") msg = "Alles bereit – die KI-Cover-Erkennung ist aktiv.\n\nDer Button „Ungeprüfte Bilder prüfen“ erscheint, sobald es ungeprüfte Bücher gibt.";
+          else if (st === "missing_doc") msg = "In deiner Datenbank fehlt der Eintrag für den Schlüssel.\n\nSo legst du ihn an:\n1. Firebase Console → dein Projekt → Firestore Database → Daten\n2. „Sammlung starten“ klicken\n3. Sammlungs-ID (genau so): settings\n4. Dokument-ID (genau so): ai\n5. Feldname: key  ·  Typ: string  ·  Wert: dein Gemini-Schlüssel\n6. Speichern – die App aktualisiert sich dann selbst";
+          else if (st === "missing_field") msg = "Das Dokument settings/ai existiert, aber ohne Feld „key“.\n\nSo ergänzst du es:\n1. Firebase Console → Firestore Database → Daten\n2. Sammlung „settings“ → Dokument „ai“ öffnen\n3. „Feld hinzufügen“: Name: key  ·  Typ: string  ·  Wert: dein Gemini-Schlüssel\n4. Speichern – die App aktualisiert sich dann selbst";
+          else if (st === "timeout") msg = "Die Datenbank hat nicht rechtzeitig geantwortet.\n\nLade die Seite neu. Besteht das Problem weiter, prüfe deine Internetverbindung.";
+          else msg = "Die Datenbank hat den Zugriff verweigert (" + (p.dataset.detail || "unbekannt") + ").\n\nLösung: Firebase Console → Firestore Database → Regeln → dort muss stehen:\nallow read, write: if request.auth != null && request.auth.token.email == \"simon.walk78@gmail.com\"";
+          window.alert("Status: " + t + "\n\n" + msg);
         });
         document.body.appendChild(p);
       }
+      p.dataset.state = state;
       p.dataset.detail = detail || "";
       if (state === "ok"){ p.style.background = "#4ade80"; p.textContent = "KI-Erkennung: aktiv"; }
       else if (state === "missing_doc"){ p.style.background = "#fbbf24"; p.textContent = "KI-Erkennung: aus \u2013 kein Eintrag settings/ai"; }
       else if (state === "missing_field"){ p.style.background = "#fbbf24"; p.textContent = "KI-Erkennung: aus \u2013 Feld \u201ekey\u201c fehlt"; }
+      else if (state === "check"){ p.style.background = "#93c5fd"; p.textContent = "KI-Erkennung: wird gepr\u00fcft \u2026"; }
       else { p.style.background = "#f87171"; p.textContent = "KI-Erkennung: Fehler (" + detail + ")"; }
     }
 
@@ -2564,7 +2574,11 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
       const ov = document.getElementById("tbrLoginOverlay");
       if (user){
         if (allowed.length && !allowed.includes(String(user.email || "").toLowerCase())){ showOverlay(false); return; }
-        const res = await loadAiKeyFromDb();
+        aiPill("check");
+        const res = await Promise.race([
+          loadAiKeyFromDb(),
+          new Promise(r => setTimeout(() => r({ key: "", state: "error", detail: "Zeit\u00fcberschreitung beim Lesen der Datenbank" }), 10000))
+        ]);
         if (res.key){
           try { localStorage.setItem("tbr-aikey", res.key); } catch(_) {}
           aiPill("ok");
