@@ -2441,6 +2441,7 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
       if (state === "ok"){ p.style.background = "#4ade80"; p.textContent = "KI-Erkennung: aktiv"; }
       else if (state === "missing_doc"){ p.style.background = "#fbbf24"; p.textContent = "KI-Erkennung: aus \u2013 kein Eintrag settings/ai"; }
       else if (state === "missing_field"){ p.style.background = "#fbbf24"; p.textContent = "KI-Erkennung: aus \u2013 Feld \u201ekey\u201c fehlt"; }
+      else if (state === "check"){ p.style.background = "#93c5fd"; p.textContent = "KI-Erkennung: wird gepr\u00fcft \u2026"; }
       else { p.style.background = "#f87171"; p.textContent = "KI-Erkennung: Fehler (" + detail + ")"; }
     }
 
@@ -2564,7 +2565,11 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
       const ov = document.getElementById("tbrLoginOverlay");
       if (user){
         if (allowed.length && !allowed.includes(String(user.email || "").toLowerCase())){ showOverlay(false); return; }
-        const res = await loadAiKeyFromDb();
+        aiPill("check");
+        const res = await Promise.race([
+          loadAiKeyFromDb(),
+          new Promise(r => setTimeout(() => r({ key: "", state: "error", detail: "Zeit\u00fcberschreitung beim Lesen der Datenbank" }), 10000))
+        ]);
         if (res.key){
           try { localStorage.setItem("tbr-aikey", res.key); } catch(_) {}
           aiPill("ok");
