@@ -2419,8 +2419,29 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
     async function loadAiKeyFromDb(){
       try {
         const s = await getDoc(doc(fdb, "settings", "ai"));
-        return s.exists() && typeof s.data().key === "string" ? s.data().key : "";
-      } catch(_) { return ""; }
+        if (!s.exists()) return { key: "", state: "missing_doc" };
+        const k = s.data().key;
+        return typeof k === "string" && k.trim() ? { key: k.trim(), state: "ok" } : { key: "", state: "missing_field" };
+      } catch(e){
+        return { key: "", state: "error", detail: (e && e.code) || (e && e.message) || "unbekannt" };
+      }
+    }
+
+    function aiPill(state, detail){
+      let p = document.getElementById("tbrAiPill");
+      if (!p){
+        p = document.createElement("button"); p.id = "tbrAiPill"; p.type = "button";
+        p.style.cssText = "position:fixed;left:14px;bottom:14px;z-index:8999;border:none;border-radius:999px;padding:7px 14px;font-size:.82rem;font-weight:600;font-family:system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.3);color:#0f172a;";
+        p.addEventListener("click", () => {
+          window.alert("Status der KI-Cover-Erkennung:\n\n" + (p.dataset.detail || p.textContent) + "\n\nDer Gemini-Schlüssel liegt in der Firebase Console unter Firestore Database \u2192 Daten \u2192 Sammlung \u201esettings\u201c \u2192 Dokument \u201eai\u201c \u2192 Feld \u201ekey\u201c.");
+        });
+        document.body.appendChild(p);
+      }
+      p.dataset.detail = detail || "";
+      if (state === "ok"){ p.style.background = "#4ade80"; p.textContent = "KI-Erkennung: aktiv"; }
+      else if (state === "missing_doc"){ p.style.background = "#fbbf24"; p.textContent = "KI-Erkennung: aus \u2013 kein Eintrag settings/ai"; }
+      else if (state === "missing_field"){ p.style.background = "#fbbf24"; p.textContent = "KI-Erkennung: aus \u2013 Feld \u201ekey\u201c fehlt"; }
+      else { p.style.background = "#f87171"; p.textContent = "KI-Erkennung: Fehler (" + detail + ")"; }
     }
 
     function geminiSample(key){
@@ -2543,10 +2564,27 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
       const ov = document.getElementById("tbrLoginOverlay");
       if (user){
         if (allowed.length && !allowed.includes(String(user.email || "").toLowerCase())){ showOverlay(false); return; }
-        const dbKey = await loadAiKeyFromDb();
-        if (dbKey){ try { if (!localStorage.getItem("tbr-aikey")) localStorage.setItem("tbr-aikey", dbKey); } catch(_) {} }
+        const res = await loadAiKeyFromDb();
+        if (res.key){
+          try { localStorage.setItem("tbr-aikey", res.key); } catch(_) {}
+          aiPill("ok");
+        } else {
+          aiPill(res.state, res.detail);
+        }
         if (ov) ov.remove();
+        const hadClaude = !!window.claude;
         if (!window.claude) window.claude = buildClaude(user);
+        onSnapshot(doc(fdb, "settings", "ai"), s => {
+          const k = s.exists() && typeof s.data().key === "string" ? s.data().key.trim() : "";
+          if (!k) return;
+          let cur = ""; try { cur = localStorage.getItem("tbr-aikey") || ""; } catch(_){}
+          if (k === cur) return;
+          try { localStorage.setItem("tbr-aikey", k); } catch(_){}
+          if (hadClaude && !sessionStorage.getItem("tbr-key-reload")){
+            try { sessionStorage.setItem("tbr-key-reload", "1"); } catch(_){}
+            location.reload();
+          }
+        }, () => {});
       } else {
         showOverlay(true);
       }
