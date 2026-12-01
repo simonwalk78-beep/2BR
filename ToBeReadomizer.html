@@ -476,7 +476,7 @@
   <section class="sec lib" id="lib">
     <div class="group drop" id="drop" hidden>
       <label class="pill prominent"><span class="msr" aria-hidden="true">add_photo_alternate</span>Buchcover hinzufügen<input type="file" id="file" accept="image/*" multiple></label>
-      <span class="note">oder Bilder hierher ziehen. Die KI prüft jedes Bild, erkennt Titel und Autor und markiert Bilder ohne Cover.</span>
+      <span class="note" id="aiNote">oder Bilder hierher ziehen. Die KI prüft jedes Bild, erkennt Titel und Autor und markiert Bilder ohne Cover.</span>
       <div class="paste" id="upPaste" contenteditable="true" aria-label="Bild aus Zwischenablage als neues Buch einfügen" spellcheck="false" autocorrect="off" data-ph="Neues Buch aus Zwischenablage einfügen"></div>
       <div class="row" style="margin-top:10px"><button class="pill tint" id="checkAll" hidden><span class="msr" aria-hidden="true">image_search</span>Ungeprüfte Bilder prüfen</button><label class="pill tint" id="csvLabel" hidden><span class="msr" aria-hidden="true">upload_file</span>CSV / ZIP importieren<input type="file" id="csvFile" accept=".csv,.zip,text/csv,text/plain,application/zip,application/x-zip-compressed"></label><button class="pill tint" id="csvExportBtn" hidden><span class="msr" aria-hidden="true">table_view</span>Als CSV exportieren</button><button class="pill tint" id="exportDesk" hidden><span class="msr" aria-hidden="true">download</span>Für Desktop-App exportieren</button></div>
       <div class="progress" id="progress"></div>
@@ -941,8 +941,9 @@ Beispiel: {"isCover": false, "title": "Der Process", "author": "Franz Kafka"}`;
       return true;
     } catch(e){
       const c = e && e.code;
-      if (["not_granted","sampling_disabled","not_declared","capability_disabled","capability_removed","images_unavailable"].includes(c)){ sample = null; renderLib(); return false; }
+      if (["not_granted","sampling_disabled","not_declared","capability_disabled","capability_removed","images_unavailable"].includes(c)){ sample = null; renderLib(); toast("KI-Erkennung deaktiviert: " + c); return false; }
       if (c === "rate_limited"){ toast("Gerade zu viele Anfragen – versuch es später nochmal."); return false; }
+      toast("Erkennung fehlgeschlagen: " + (c || (e && e.message) || "unbekannt"));
       return true; // skip this one, keep going
     }
   }
@@ -2080,7 +2081,9 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
         done++;
         if (sample){
           prog.textContent = `Prüfe Bild ${done} von ${imgs.length} …`;
-          await checkBook({id: ref.id, titleAuto: true}, f);
+          let cbBlob = f;
+          try { const small = await (await fetch(a.url)).blob(); if (small.size && small.size < f.size) cbBlob = small; } catch(_){ }
+          await checkBook({id: ref.id, titleAuto: true}, cbBlob);
         }
       } catch(err){
         failed++;
@@ -2307,6 +2310,7 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
     try { w = user ? await user.can("data.write") : null; } catch(_){}
     canWrite = !!assets && w !== false;
     if (canWrite) { try { sample = await claude.use("sample"); const l = sample && await sample.limits(); if (!l || !l.images) sample = null; } catch(_){ sample = null; } }
+    if (canWrite && !sample){ const n = $("#aiNote"); if (n) n.textContent = "Die KI-Erkennung ist aus – kein Gemini-Schlüssel gefunden. Bücher werden mit dem Dateinamen benannt."; }
     $("#drop").hidden = !canWrite;
     $("#addBtn").hidden = !canWrite;
     $("#csvLabel").hidden = !canWrite;
