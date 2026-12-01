@@ -953,12 +953,21 @@ Beispiel: {"isCover": false, "title": "Der Process", "author": "Franz Kafka"}`;
   $("#checkAll").addEventListener("click", async () => {
     if (!sample || checking) return;
     const todo = books.filter(b => !b.checked);
+    const total = todo.length;
     checking = true; renderLib();
-    let n = 0;
-    for (const b of todo){
-      n++; $("#libnote").textContent = `Prüfe Bild ${n} von ${todo.length} …`;
-      if (!(await checkBook(b))) break;
-    }
+    let done = 0, stop = false;
+    const worker = async () => {
+      while (!stop){
+        const b = todo.shift();
+        if (!b) return;
+        $("#libnote").textContent = `Bilder geprüft: ${done} von ${total} …`;
+        const ok = await checkBook(b);
+        done++;
+        $("#libnote").textContent = `Bilder geprüft: ${done} von ${total} …`;
+        if (!ok){ stop = true; return; }
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
     checking = false;
     $("#libnote").textContent = "";
     renderLib();
@@ -2480,39 +2489,53 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
         for (let i = 0; i < bytes.length; i += chunk) s += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
         return btoa(s);
       }
+      const sleep = (ms, signal) => new Promise((res, rej) => {
+        const t = setTimeout(res, ms);
+        if (signal) signal.addEventListener("abort", () => { clearTimeout(t); rej(Object.assign(new Error("abort"), { name: "AbortError" })); }, { once: true });
+      });
       async function json(prompt, opts){
         const blobs = opts && Array.isArray(opts.images) ? opts.images : (opts && opts.images ? [opts.images] : []);
         const parts = [{ text: prompt }];
         for (const b of blobs) parts.push({ inline_data: { mime_type: b.type || "image/jpeg", data: await blobToBase64(b) } });
-        let resp = null, lastStatus = 0, lastDetail = "";
+        const signal = opts && opts.signal;
+        const DELAYS = [2000, 5000, 10000];
+        let lastErr = { code: "network" };
         for (const MODEL of MODELS){
-          try {
-            resp = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent?key=" + encodeURIComponent(key), {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json" } }),
-              signal: opts && opts.signal
-            });
-          } catch(e){
-            if (e && e.name === "AbortError") throw { code: "cancelled" };
-            throw { code: "network" };
+          for (let attempt = 0; attempt <= DELAYS.length; attempt++){
+            if (attempt){
+              try { await sleep(DELAYS[attempt - 1], signal); }
+              catch(_) { throw { code: "cancelled" }; }
+            }
+            let resp;
+            try {
+              resp = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent?key=" + encodeURIComponent(key), {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json" } }),
+                signal
+              });
+            } catch(e){
+              if (e && e.name === "AbortError") throw { code: "cancelled" };
+              throw { code: "network" };
+            }
+            if (resp.ok){
+              const j = await resp.json();
+              let text = "";
+              try { text = (j.candidates[0].content.parts || []).map(p => p.text || "").join(""); } catch(_) { throw { code: "no_response" }; }
+              const m = text.match(/\{[\s\S]*\}/);
+              try { return JSON.parse(m ? m[0] : text); } catch(_) { throw { code: "parse" }; }
+            }
+            let detail = "";
+            try { detail = (await resp.json()).error.message || ""; } catch(_) { try { detail = await resp.text(); } catch(__){} }
+            if (resp.status === 429 || resp.status === 503 || (resp.status >= 500 && /overload|busy/i.test(detail))){ lastErr = { code: "rate_limited", detail }; continue; }
+            if (resp.status === 401 || resp.status === 403) throw { code: "not_granted", detail };
+            if (resp.status === 400 && /api key/i.test(detail)) throw { code: "bad_key", detail };
+            const gone = resp.status === 404 || /not found|not supported|does not exist|decommissioned|shut down/i.test(detail);
+            if (gone){ lastErr = { code: "http_" + resp.status, detail }; break; }
+            throw { code: "http_" + resp.status, detail };
           }
-          if (resp.ok) break;
-          let detail = "";
-          try { detail = (await resp.json()).error.message || ""; } catch(_) { try { detail = await resp.text(); } catch(__){} }
-          lastStatus = resp.status; lastDetail = detail;
-          if (resp.status === 429) throw { code: "rate_limited", detail };
-          if (resp.status === 401 || resp.status === 403) throw { code: "not_granted", detail };
-          if (resp.status === 400 && /api key/i.test(detail)) throw { code: "bad_key", detail };
-          const gone = resp.status === 404 || /not found|not supported|does not exist|unavailable|decommissioned|shut down/i.test(detail);
-          if (!gone) throw { code: "http_" + resp.status, detail };
         }
-        if (!resp || !resp.ok) throw { code: "http_" + lastStatus, detail: lastDetail };
-        const j = await resp.json();
-        let text = "";
-        try { text = (j.candidates[0].content.parts || []).map(p => p.text || "").join(""); } catch(_) { throw { code: "no_response" }; }
-        const m = text.match(/\{[\s\S]*\}/);
-        try { return JSON.parse(m ? m[0] : text); } catch(_) { throw { code: "parse" }; }
+        throw lastErr;
       }
       return { limits: async () => ({ images: true }), json };
     }
