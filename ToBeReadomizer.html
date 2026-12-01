@@ -2365,7 +2365,7 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
   import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-  import { getFirestore, collection, doc, addDoc, updateDoc, deleteDoc, setDoc, getDoc, onSnapshot, orderBy as fsOrderBy } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+  import { getFirestore, collection, query, doc, addDoc, updateDoc, deleteDoc, setDoc, getDoc, onSnapshot, orderBy as fsOrderBy } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
   const cfg = window.FIREBASE_CONFIG || {};
   if (!cfg.apiKey || !cfg.projectId) {
@@ -2382,7 +2382,7 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
           const col = collection(fdb, name);
           return {
             orderBy(field, dir){
-              const q = fsOrderBy(col, field, dir || "asc");
+              const q = query(col, fsOrderBy(field, dir || "asc"));
               return { onSnapshot(cb, err){ return onSnapshot(q, snap => cb(snap), err || (() => {})); } };
             },
             doc(id){
