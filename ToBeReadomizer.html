@@ -905,6 +905,7 @@
     const unchecked = books.filter(b => !b.checked).length;
     $("#checkAll").hidden = !(canWrite && sample && unchecked && !checking);
     $("#checkAll").lastChild.textContent = `${unchecked} ungeprüfte${unchecked === 1 ? "s Bild" : " Bilder"} prüfen`;
+    window.__tbrBooks = { total: books.length, unchecked, sample: !!sample, canWrite, checking };
   }
 
   // ---------- Cover check with Claude ----------
@@ -942,8 +943,9 @@ Beispiel: {"isCover": false, "title": "Der Process", "author": "Franz Kafka"}`;
     } catch(e){
       const c = e && e.code;
       if (["not_granted","sampling_disabled","not_declared","capability_disabled","capability_removed","images_unavailable"].includes(c)){ sample = null; renderLib(); toast("KI-Erkennung deaktiviert: " + c); return false; }
+      if (c === "bad_key"){ sample = null; renderLib(); toast("Der Gemini-Schlüssel ist ungültig – bitte in der Firebase Console unter settings/ai ein gültiges Feld key hinterlegen." + (e && e.detail ? " (" + e.detail + ")" : "")); return false; }
       if (c === "rate_limited"){ toast("Gerade zu viele Anfragen – versuch es später nochmal."); return false; }
-      toast("Erkennung fehlgeschlagen: " + (c || (e && e.message) || "unbekannt"));
+      toast("Erkennung fehlgeschlagen: " + (c || (e && e.message) || "unbekannt") + (e && e.detail ? " – " + e.detail : ""));
       return true; // skip this one, keep going
     }
   }
@@ -2427,6 +2429,15 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
       }
     }
 
+    async function validateKey(k){
+      try {
+        const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?key=" + encodeURIComponent(k));
+        if (r.ok) return { ok: true };
+        let msg = ""; try { msg = (await r.json()).error.message || ""; } catch(_) {}
+        return { ok: false, status: r.status, msg };
+      } catch(_) { return { ok: true }; }
+    }
+
     function aiPill(state, detail){
       let p = document.getElementById("tbrAiPill");
       if (!p){
@@ -2439,8 +2450,14 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
           if (st === "ok") msg = "Alles bereit – die KI-Cover-Erkennung ist aktiv.\n\nDer Button „Ungeprüfte Bilder prüfen“ erscheint, sobald es ungeprüfte Bücher gibt.";
           else if (st === "missing_doc") msg = "In deiner Datenbank fehlt der Eintrag für den Schlüssel.\n\nSo legst du ihn an:\n1. Firebase Console → dein Projekt → Firestore Database → Daten\n2. „Sammlung starten“ klicken\n3. Sammlungs-ID (genau so): settings\n4. Dokument-ID (genau so): ai\n5. Feldname: key  ·  Typ: string  ·  Wert: dein Gemini-Schlüssel\n6. Speichern – die App aktualisiert sich dann selbst";
           else if (st === "missing_field") msg = "Das Dokument settings/ai existiert, aber ohne Feld „key“.\n\nSo ergänzst du es:\n1. Firebase Console → Firestore Database → Daten\n2. Sammlung „settings“ → Dokument „ai“ öffnen\n3. „Feld hinzufügen“: Name: key  ·  Typ: string  ·  Wert: dein Gemini-Schlüssel\n4. Speichern – die App aktualisiert sich dann selbst";
+          else if (st === "bad_key") msg = "Der hinterlegte Gemini-Schl\u00fcssel wurde von Google abgelehnt.\n\nL\u00f6sung: Auf aistudio.google.com/apikey einen neuen Schl\u00fcssel erstellen und in der Firebase Console unter Firestore \u2192 settings \u2192 ai \u2192 Feld key eintragen. Die App \u00fcbernimmt ihn dann automatisch.";
           else if (st === "timeout") msg = "Die Datenbank hat nicht rechtzeitig geantwortet.\n\nLade die Seite neu. Besteht das Problem weiter, prüfe deine Internetverbindung.";
           else msg = "Die Datenbank hat den Zugriff verweigert (" + (p.dataset.detail || "unbekannt") + ").\n\nLösung: Firebase Console → Firestore Database → Regeln → dort muss stehen:\nallow read, write: if request.auth != null && request.auth.token.email == \"simon.walk78@gmail.com\"";
+          const st2 = window.__tbrBooks;
+          if (st2){
+            msg += "\n\nBibliothek: " + st2.total + " B\u00fccher gesamt, " + st2.unchecked + " \u00fcngepr\u00fcft \u00b7 KI bereit: " + (st2.sample ? "ja" : "nein");
+            if (st2.sample && st2.unchecked) msg += "\n\nDer Button \u201eUngepr\u00fcfte Bilder pr\u00fcfen\u201c steht unten im Dialog \u201eBuch hinzuf\u00fcgen\u201c (neben CSV-Import).";
+          }
           window.alert("Status: " + t + "\n\n" + msg);
         });
         document.body.appendChild(p);
@@ -2451,6 +2468,7 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
       else if (state === "missing_doc"){ p.style.background = "#fbbf24"; p.textContent = "KI-Erkennung: aus \u2013 kein Eintrag settings/ai"; }
       else if (state === "missing_field"){ p.style.background = "#fbbf24"; p.textContent = "KI-Erkennung: aus \u2013 Feld \u201ekey\u201c fehlt"; }
       else if (state === "check"){ p.style.background = "#93c5fd"; p.textContent = "KI-Erkennung: wird gepr\u00fcft \u2026"; }
+      else if (state === "bad_key"){ p.style.background = "#f87171"; p.textContent = "KI-Erkennung: Schl\u00fcssel ung\u00fcltig"; }
       else { p.style.background = "#f87171"; p.textContent = "KI-Erkennung: Fehler (" + detail + ")"; }
     }
 
@@ -2479,9 +2497,12 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
           throw { code: "network" };
         }
         if (!resp.ok){
-          if (resp.status === 429) throw { code: "rate_limited" };
-          if (resp.status === 401 || resp.status === 403) throw { code: "not_granted" };
-          throw { code: "http_" + resp.status };
+          let detail = "";
+          try { detail = (await resp.json()).error.message || ""; } catch(_) { try { detail = await resp.text(); } catch(__){} }
+          if (resp.status === 429) throw { code: "rate_limited", detail };
+          if (resp.status === 401 || resp.status === 403) throw { code: "not_granted", detail };
+          if (resp.status === 400 && /api key/i.test(detail)) throw { code: "bad_key", detail };
+          throw { code: "http_" + resp.status, detail };
         }
         const j = await resp.json();
         let text = "";
@@ -2581,7 +2602,9 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
         ]);
         if (res.key){
           try { localStorage.setItem("tbr-aikey", res.key); } catch(_) {}
-          aiPill("ok");
+          aiPill("check");
+          const v = await validateKey(res.key);
+          aiPill(v.ok ? "ok" : "bad_key", v.ok ? "" : (v.msg || ("HTTP " + v.status)));
         } else {
           aiPill(res.state, res.detail);
         }
