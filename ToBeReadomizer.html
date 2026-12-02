@@ -427,6 +427,13 @@
   .smcap{font-size:12px;font-weight:600;color:var(--on-surface-variant);padding:6px 12px 4px}
   .smsep{height:1px;background:var(--outline-variant);margin:4px 6px}
 
+  @media (max-width:600px){
+    .hdr .hrow{flex-wrap:wrap;row-gap:6px}
+    .hdr .hrow .libtabs{flex:1 1 100%}
+    .hdr .hrow .hbtn{margin-left:0}
+    .hdr .filters{flex-wrap:wrap;overflow-x:visible;white-space:normal}
+    .hdr .filters .chip{flex:none}
+  }
   @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -488,6 +495,7 @@
           <button data-tab="read" role="tab">Gelesen<span class="n"></span></button>
           <button data-tab="arch" role="tab">Archiv<span class="n"></span></button>
         </div>
+        <button class="hbtn" id="undoBtn" hidden aria-label="Rückgängig: gelöschtes Buch wiederherstellen"><span class="msr" aria-hidden="true">undo</span></button>
         <button class="hbtn" id="searchBtn" aria-label="Suchen" aria-expanded="false"><span class="msr" aria-hidden="true">search</span><span class="fb" aria-hidden="true">⌕</span></button>
         <button class="hbtn" id="sortBtn" aria-label="Sortieren" aria-haspopup="true" aria-expanded="false"><span class="msr" aria-hidden="true">swap_vert</span><span class="fb" aria-hidden="true">⇅</span></button>
         <button class="hbtn" id="selStart" hidden aria-label="Auswählen"><span class="msr" aria-hidden="true">checklist</span><span class="fb" aria-hidden="true">☑︎</span></button>
@@ -1114,36 +1122,30 @@ Beispiel: {"isCover": false, "title": "Der Process", "author": "Franz Kafka"}`;
   }
   // ---------- Undo for deletions (last 10, this session) ----------
   const undoStack = [];
-  let undoBtn = null;
+  function renderUndo(){
+    const btn = document.getElementById("undoBtn");
+    if (!btn) return;
+    const b = undoStack[undoStack.length - 1];
+    btn.hidden = !b;
+    btn.title = b ? `R\u00fcckg\u00e4ngig: \u201e${(b.title || "Ohne Titel").slice(0, 40)}\u201c (${undoStack.length}/10)` : "";
+  }
   function pushUndo(b){
     undoStack.push(b);
     if (undoStack.length > 10) undoStack.shift();
     renderUndo();
   }
-  function renderUndo(){
-    if (!undoBtn){
-      undoBtn = document.createElement("button");
-      undoBtn.id = "tbrUndo"; undoBtn.type = "button";
-      undoBtn.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:8997;border:none;border-radius:999px;padding:9px 18px;font-size:.9rem;font-weight:600;font-family:system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35);background:#38bdf8;color:#0f172a;display:none;";
-      undoBtn.addEventListener("click", async () => {
-        const b = undoStack.pop();
-        renderUndo();
-        if (!b) return;
-        try {
-          await db.collection("books").doc(b.id).set(b);
-          toast("\u201e" + (b.title || "Ohne Titel") + "\u201c ist wieder da.");
-        } catch(_){
-          toast("R\u00fcckg\u00e4ngig hat nicht geklappt.");
-          undoStack.push(b); renderUndo();
-        }
-      });
-      document.body.appendChild(undoBtn);
+  $("#undoBtn").addEventListener("click", async () => {
+    const b = undoStack.pop();
+    renderUndo();
+    if (!b) return;
+    try {
+      await db.collection("books").doc(b.id).set(b);
+      toast(`\u201e${b.title || "Ohne Titel"}\u201c ist wieder da.`);
+    } catch(_){
+      toast("R\u00fcckg\u00e4ngig hat nicht geklappt.");
+      undoStack.push(b); renderUndo();
     }
-    if (!undoStack.length){ undoBtn.style.display = "none"; return; }
-    const b = undoStack[undoStack.length - 1];
-    undoBtn.textContent = "\u21a9 R\u00fcckg\u00e4ngig: \u201e" + (b.title || "Ohne Titel").slice(0, 30) + "\u201c (" + undoStack.length + "/10)";
-    undoBtn.style.display = "block";
-  }
+  });
 
   async function deleteBook(b, confirmFirst){
     if (confirmFirst){
