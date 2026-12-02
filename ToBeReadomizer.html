@@ -1112,12 +1112,47 @@ Beispiel: {"isCover": false, "title": "Der Process", "author": "Franz Kafka"}`;
   async function markRead(b){
     await db.collection("books").doc(b.id).update({read: true, readAt: Date.now(), archived: false});
   }
+  // ---------- Undo for deletions (last 10, this session) ----------
+  const undoStack = [];
+  let undoBtn = null;
+  function pushUndo(b){
+    undoStack.push(b);
+    if (undoStack.length > 10) undoStack.shift();
+    renderUndo();
+  }
+  function renderUndo(){
+    if (!undoBtn){
+      undoBtn = document.createElement("button");
+      undoBtn.id = "tbrUndo"; undoBtn.type = "button";
+      undoBtn.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:8997;border:none;border-radius:999px;padding:9px 18px;font-size:.9rem;font-weight:600;font-family:system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35);background:#38bdf8;color:#0f172a;display:none;";
+      undoBtn.addEventListener("click", async () => {
+        const b = undoStack.pop();
+        renderUndo();
+        if (!b) return;
+        try {
+          await db.collection("books").doc(b.id).set(b);
+          toast("\u201e" + (b.title || "Ohne Titel") + "\u201c ist wieder da.");
+        } catch(_){
+          toast("R\u00fcckg\u00e4ngig hat nicht geklappt.");
+          undoStack.push(b); renderUndo();
+        }
+      });
+      document.body.appendChild(undoBtn);
+    }
+    if (!undoStack.length){ undoBtn.style.display = "none"; return; }
+    const b = undoStack[undoStack.length - 1];
+    undoBtn.textContent = "\u21a9 R\u00fcckg\u00e4ngig: \u201e" + (b.title || "Ohne Titel").slice(0, 30) + "\u201c (" + undoStack.length + "/10)";
+    undoBtn.style.display = "block";
+  }
+
   async function deleteBook(b, confirmFirst){
     if (confirmFirst){
       const ok = await ask({title:"Buch löschen?", body:`<p style="margin:0 0 16px">„${esc(b.title || "Ohne Titel")}“ wird endgültig gelöscht.</p>`, ok:"Löschen", danger:true});
       if (!ok) return false;
     }
+    const snapshot = Object.assign({}, b);
     await db.collection("books").doc(b.id).delete();
+    pushUndo(snapshot);
     if (assets && b.assetId) { try { await assets.delete(b.assetId); } catch(_){} }
     if (assets && b.photoAssetId && b.photoAssetId !== b.assetId) { try { await assets.delete(b.photoAssetId); } catch(_){} }
     return true;
@@ -2404,7 +2439,8 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
               const d = doc(fdb, name, id);
               return {
                 update(obj){ return updateDoc(d, obj); },
-                delete(){ return deleteDoc(d); }
+                delete(){ return deleteDoc(d); },
+                set(obj){ return setDoc(d, obj); }
               };
             },
             add(obj){ return addDoc(col, obj); }
