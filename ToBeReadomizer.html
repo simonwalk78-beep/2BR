@@ -1149,8 +1149,6 @@ Beispiel: {"isCover": false, "title": "Der Process", "author": "Franz Kafka"}`;
     if (confirmFirst){
       const ok = await ask({title:"Buch löschen?", body:`<p style="margin:0 0 16px">„${esc(b.title || "Ohne Titel")}“ wird endgültig gelöscht.</p>`, ok:"Löschen", danger:true});
       if (!ok) return false;
-      const ok2 = await ask({title:"Ganz sicher?", body:`<p style="margin:0 0 16px">Letzte Chance – „${esc(b.title || "Ohne Titel")}“ wird jetzt endgültig gelöscht.<br><small>Danach kannst du es über den Button „Rückgängig“ wiederherstellen (bis zu 10 Schritte, solange die Seite offen ist).</small></p>`, ok:"Ja, endgültig löschen", danger:true});
-      if (!ok2) return false;
     }
     const snapshot = Object.assign({}, b);
     await db.collection("books").doc(b.id).delete();
