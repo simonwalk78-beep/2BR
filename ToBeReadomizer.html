@@ -156,8 +156,8 @@
   .toolbar.glass{background:none;box-shadow:none;border:0}
   .toolbar .circle{width:56px;height:56px;border-radius:999px;border:0;background:var(--surface-container-high);color:var(--on-surface-variant);display:grid;place-items:center;cursor:pointer;box-shadow:var(--e3);transition:border-radius .3s var(--spring)}
   .toolbar .circle:active{border-radius:16px}
-  .toolbar .main{height:72px;padding:0 28px 0 24px;border:0;border-radius:24px;background:var(--primary-container);color:var(--on-primary-container);
-    font-size:17px;font-weight:700;letter-spacing:.01em;white-space:nowrap;display:flex;align-items:center;gap:12px;cursor:pointer;box-shadow:var(--e3);
+  .toolbar .main{width:72px;height:72px;padding:0;border:0;border-radius:24px;background:var(--primary-container);color:var(--on-primary-container);
+    display:grid;place-items:center;cursor:pointer;box-shadow:var(--e3);
     transition:border-radius .35s var(--spring),transform .35s var(--spring)}
   .toolbar .main .msr{font-size:30px}
   .toolbar .main:active{border-radius:36px;transform:scale(.96)}
@@ -232,6 +232,11 @@
   .mk-area{position:relative;touch-action:none;user-select:none;-webkit-user-select:none;margin:12px auto;width:fit-content;max-width:100%;cursor:crosshair}
   .mk-area img{display:block;max-width:100%;max-height:58vh;border-radius:16px;pointer-events:none}
   .mk-sel{position:absolute;border:3px solid var(--primary);background:color-mix(in srgb,var(--primary) 14%,transparent);box-shadow:0 0 0 9999px rgba(0,0,0,.5);border-radius:12px;pointer-events:none}
+  .mk-sel i{position:absolute;width:18px;height:18px;border-radius:50%;background:var(--primary);border:2px solid var(--surface);box-shadow:0 1px 4px rgba(0,0,0,.45)}
+  .mk-sel i[data-h=nw]{left:-10px;top:-10px}
+  .mk-sel i[data-h=ne]{right:-10px;top:-10px}
+  .mk-sel i[data-h=sw]{left:-10px;bottom:-10px}
+  .mk-sel i[data-h=se]{right:-10px;bottom:-10px}
   .mk-row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px}
   .mk-row .pill{flex:1 1 auto}
   #mkUse{height:56px;border-radius:16px;font-size:16px}
@@ -545,7 +550,7 @@
 </div>
 <nav class="toolbar glass" aria-label="Aktionen">
   <button class="circle" id="markBtn" hidden aria-label="Bearbeiten"><span class="msr" aria-hidden="true">edit</span></button>
-  <button class="main" id="shuffle" disabled><span class="msr" aria-hidden="true">casino</span><span id="shuffleLabel">Zufälliges Buch</span></button>
+  <button class="main" id="shuffle" disabled aria-label="Zufälliges Buch"><span class="msr" aria-hidden="true">casino</span></button>
 </nav>
 
 <div class="modal" id="modal">
@@ -567,8 +572,8 @@
       <b id="mkHead">Buch markieren</b><span></span>
     </div>
     <div id="mkStep1">
-      <p class="mk-step-note">Zieh einen Rahmen um das Buch, um das es geht.</p>
-      <div class="mk-area" id="mkArea"><img id="mkImg" alt=""><div class="mk-sel" id="mkSel" hidden></div></div>
+      <p class="mk-step-note">Zieh einen Rahmen um das Buch – danach kannst du ihn an den Ecken und Kanten anpassen oder verschieben.</p>
+      <div class="mk-area" id="mkArea"><img id="mkImg" alt=""><div class="mk-sel" id="mkSel" hidden><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div></div>
       <div class="mk-row">
         <button class="pill" id="mkAll">Ganzes Bild</button>
         <button class="pill prominent" id="mkGo" disabled>Weiter</button>
@@ -818,7 +823,7 @@
     const pool = poolBooks();
     const b = pool.find(x => x.id === currentId);
     $("#shuffle").disabled = pool.length < 1;
-    $("#shuffleLabel").textContent = b ? "Nächstes Buch" : "Zufälliges Buch";
+    $("#shuffle").setAttribute("aria-label", b ? "Nächstes Buch" : "Zufälliges Buch");
     try { $("#bgArt").style.backgroundImage = b ? `url("${srcOf(b)}")` : "none"; } catch(_){}
     if (!b){
       pendingDecision = false;
@@ -1327,19 +1332,53 @@ Beispiel: {"isCover": false, "title": "Der Process", "author": "Franz Kafka"}`;
   $("#mkClose").addEventListener("click", closeMarker);
   $("#marker").addEventListener("click", e => { if (e.target.id === "marker") closeMarker(); });
 
-  // drag a rectangle (mouse + touch via pointer events)
+  // drag a rectangle (mouse + touch via pointer events); an existing selection
+  // can be moved (drag inside) or resized (drag near a corner or edge)
   const area = $("#mkArea");
   const relPos = e => { const r = $("#mkImg").getBoundingClientRect();
     return { x: Math.min(Math.max(e.clientX - r.left, 0), r.width), y: Math.min(Math.max(e.clientY - r.top, 0), r.height), w: r.width, h: r.height }; };
+  const clampN = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+  const HIT = 26, MINS = 12;
+  function selHandle(p, s){
+    const near = (v, t) => Math.abs(v - t) <= HIT;
+    let h = "";
+    if (near(p.x, s.x)) h = "w"; else if (near(p.x, s.x + s.w)) h = "e";
+    if (near(p.y, s.y)) h += "n"; else if (near(p.y, s.y + s.h)) h += "s";
+    if (h) return h;
+    return (p.x > s.x && p.x < s.x + s.w && p.y > s.y && p.y < s.y + s.h) ? "move" : null;
+  }
   function drawSel(){
     const s = mk.sel, el = $("#mkSel");
     if (!s){ el.hidden = true; return; }
     el.hidden = false;
     el.style.left = s.x + "px"; el.style.top = s.y + "px"; el.style.width = s.w + "px"; el.style.height = s.h + "px";
   }
-  area.addEventListener("pointerdown", e => { e.preventDefault(); area.setPointerCapture(e.pointerId); const p = relPos(e); mk.drag = p; mk.sel = {x:p.x, y:p.y, w:0, h:0, dw:p.w, dh:p.h}; drawSel(); });
-  area.addEventListener("pointermove", e => { if (!mk.drag) return; const p = relPos(e), d = mk.drag;
-    mk.sel = { x: Math.min(d.x, p.x), y: Math.min(d.y, p.y), w: Math.abs(p.x - d.x), h: Math.abs(p.y - d.y), dw: p.w, dh: p.h }; drawSel(); });
+  area.addEventListener("pointerdown", e => {
+    e.preventDefault(); area.setPointerCapture(e.pointerId); const p = relPos(e);
+    const mode = mk.sel ? selHandle(p, mk.sel) : null;
+    mk.mode = mode || "new";
+    if (mk.mode === "new") mk.sel = {x:p.x, y:p.y, w:0, h:0, dw:p.w, dh:p.h};
+    else mk.base = Object.assign({}, mk.sel);
+    mk.drag = p; drawSel();
+  });
+  area.addEventListener("pointermove", e => {
+    if (!mk.drag || !mk.sel) return; const p = relPos(e), d = mk.drag;
+    if (mk.mode === "new"){
+      mk.sel = { x: Math.min(d.x, p.x), y: Math.min(d.y, p.y), w: Math.abs(p.x - d.x), h: Math.abs(p.y - d.y), dw: p.w, dh: p.h };
+    } else if (mk.mode === "move"){
+      const b = mk.base;
+      mk.sel = { x: clampN(b.x + p.x - d.x, 0, b.dw - b.w), y: clampN(b.y + p.y - d.y, 0, b.dh - b.h), w: b.w, h: b.h, dw: b.dw, dh: b.dh };
+    } else {
+      const b = mk.base, h = mk.mode;
+      let x1 = b.x, y1 = b.y, x2 = b.x + b.w, y2 = b.y + b.h;
+      if (h.includes("w")) x1 = clampN(b.x + p.x - d.x, 0, x2 - MINS);
+      if (h.includes("e")) x2 = clampN(b.x + b.w + p.x - d.x, x1 + MINS, b.dw);
+      if (h.includes("n")) y1 = clampN(b.y + p.y - d.y, 0, y2 - MINS);
+      if (h.includes("s")) y2 = clampN(b.y + b.h + p.y - d.y, y1 + MINS, b.dh);
+      mk.sel = { x: x1, y: y1, w: x2 - x1, h: y2 - y1, dw: b.dw, dh: b.dh };
+    }
+    drawSel();
+  });
   const endDrag = () => { if (!mk.drag) return; mk.drag = null;
     if (!mk.sel || mk.sel.w < 12 || mk.sel.h < 12){ mk.sel = null; drawSel(); }
     $("#mkGo").disabled = !mk.sel; };
