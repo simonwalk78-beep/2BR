@@ -210,7 +210,12 @@
   .mkai{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px;margin-top:12px}
   .mkai .cap2{grid-column:1/-1;font-size:13.5px;color:var(--on-surface-variant);text-align:center;padding:2px 0}
   .mkai .cap2 b{color:var(--on-surface)}
+  .mkai-it{position:relative}
   .mkai button{position:relative;border:0;background:transparent;padding:0;cursor:pointer;border-radius:4px 12px 12px 4px}
+  .mkai-x{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font:600 14px/1 system-ui,sans-serif;display:grid;place-items:center;box-shadow:0 1px 4px rgba(0,0,0,.35);z-index:1}
+  .mkai-x:active{background:var(--error)}
+  .mkai-clear{grid-column:1/-1;border:0;background:transparent;color:var(--on-surface-variant);font-family:inherit;font-size:13.5px;cursor:pointer;padding:4px;border-radius:8px}
+  .mkai-clear:hover{text-decoration:underline}
   .mkai button:active{transform:scale(.96)}
   .mkai img{width:100%;aspect-ratio:2/3;object-fit:cover;display:block;border-radius:4px 12px 12px 4px;box-shadow:var(--e1);background:var(--surface-container-high)}
   .mkai .src{position:absolute;left:0;right:0;bottom:0;font-size:10px;line-height:1.4;padding:3px 6px;background:rgba(0,0,0,.55);color:#fff;border-radius:0 0 12px 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
@@ -1348,7 +1353,7 @@ Beispiel: {"isCover": false, "title": "Der Process", "author": "Franz Kafka"}`;
     const b = books.find(x => x.id === currentId);
     if (!b || !canWrite) return;
     if (!hasImage(b)) { openEditor(b); return; }
-    mk.book = b; mk.sel = null; mk.crop = null; mk.edit = false; mk.tags = bookTags(b).slice(); renderTagPick();
+    mk.book = b; mk.sel = null; mk.crop = null; mk.edit = false; mk.aiReject = new Set(); mk.tags = bookTags(b).slice(); renderTagPick();
     mk.rating = Object.assign({}, b.rating || {}); renderRate();
     $("#mkEditRow").hidden = true;
     $("#mkBack").textContent = "Neu markieren"; $("#mkBack").hidden = false; $("#mkTitleOnly").hidden = false;
@@ -1369,7 +1374,7 @@ Beispiel: {"isCover": false, "title": "Der Process", "author": "Franz Kafka"}`;
   function openEditor(b){
     if (!b || !canWrite) return;
     if (mk.ctl) mk.ctl.abort();
-    mk.book = b; mk.sel = null; mk.crop = null; mk.edit = true; mk.tags = bookTags(b).slice(); renderTagPick();
+    mk.book = b; mk.sel = null; mk.crop = null; mk.edit = true; mk.aiReject = new Set(); mk.tags = bookTags(b).slice(); renderTagPick();
     $("#mkImg").src = b.photoAssetId ? photoSrc(b) : srcOf(b);
     $("#mkSel").hidden = true; $("#mkGo").disabled = true;
     $("#mkCrop").src = srcOf(b);
@@ -1558,12 +1563,14 @@ Antworte nur mit JSON: {"covers": [{"url": "https://...", "source": "Name der Qu
     res.innerHTML = `<span class="cap2">${sample ? "Die KI sucht im Internet …" : "Suche Cover im Web (Wikipedia · Google Books · Open Library) …"}</span>`;
     if (mk.aiCtl) mk.aiCtl.abort();
     mk.aiCtl = new AbortController();
+    if (!mk.aiReject) mk.aiReject = new Set();
+    const fresh = c => c && /^https?:\/\//i.test(c.url || "") && !mk.aiReject.has(c.url);   // verworfene bleiben draußen
     let covers = [], fromKi = false, quotaHit = false;
     if (sample){
       try {
         const r = await sample.search(AI_COVER_PROMPT(t, a, i), { signal: mk.aiCtl.signal });
         covers = ((r && Array.isArray(r.covers)) ? r.covers : [])
-          .filter(c => c && /^https?:\/\//i.test(c.url || ""))
+          .filter(fresh)
           .filter((c, idx, arr) => arr.findIndex(x => x.url === c.url) === idx)
           .slice(0, 5);
         fromKi = covers.length > 0;
@@ -1574,18 +1581,34 @@ Antworte nur mit JSON: {"covers": [{"url": "https://...", "source": "Name der Qu
     }
     if (!covers.length){
       res.innerHTML = `<span class="cap2">${quotaHit ? "Die KI-Websuche ist gerade nicht verfügbar (Kontingent) – suche direkt im Web …" : fromKi ? "Die KI fand nichts – suche direkt im Web …" : "Suche direkt im Web …"}</span>`;
-      try { covers = await webCoverSearch(t, a, i, mk.aiCtl.signal); } catch(_){ covers = []; }
+      try { covers = (await webCoverSearch(t, a, i, mk.aiCtl.signal)).filter(fresh); } catch(_){ covers = []; }
     }
     if (!covers.length){
       res.innerHTML = `<span class="cap2">${quotaHit ? "Nichts gefunden und die KI-Websuche ist durch das Gemini-Kontingent blockiert. " : "Keine Cover gefunden. "}Probier Open Library oder Google Bilder direkt.</span>`;
       return;
     }
-    res.innerHTML = `<span class="cap2"><b>${covers.length}</b> ${covers.length === 1 ? "Vorschlag" : "Vorschläge"}${fromKi ? "" : " (Wikipedia · Google Books · Open Library)"} – tippe ein Cover an, um es zu übernehmen:</span>`
-      + covers.map(c => `<button type="button" data-url="${esc(c.url)}"><img src="${esc(c.url)}" alt="Cover-Vorschlag" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('button').remove()"><span class="src">${esc(c.source || "Quelle")}</span></button>`).join("");
+    res.innerHTML = `<span class="cap2"><b>${covers.length}</b> ${covers.length === 1 ? "Vorschlag" : "Vorschläge"}${fromKi ? "" : " (Wikipedia · Google Books · Open Library)"} – tippe ein Cover an, um es zu übernehmen, ✕ verwirft es:</span>`
+      + covers.map(c => `<div class="mkai-it"><button type="button" class="mkai-pick" data-url="${esc(c.url)}"><img src="${esc(c.url)}" alt="Cover-Vorschlag" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('.mkai-it').remove()"><span class="src">${esc(c.source || "Quelle")}</span></button><button type="button" class="mkai-x" aria-label="Vorschlag verwerfen">✕</button></div>`).join("")
+      + `<button type="button" class="mkai-clear">Alle verwerfen</button>`;
     mk.aiCtl = null;
   });
   $("#mkAIres").addEventListener("click", async e => {
-    const b = e.target.closest("button[data-url]"); if (!b) return;
+    const x = e.target.closest(".mkai-x");
+    if (x){
+      const it = x.closest(".mkai-it");
+      const u = it && it.querySelector("[data-url]");
+      if (u && mk.aiReject) mk.aiReject.add(u.dataset.url);
+      if (it) it.remove();
+      if (!$("#mkAIres").querySelector(".mkai-it")) $("#mkAIres").innerHTML = `<span class="cap2">Alle Vorschläge verworfen – such nochmal oder nutze Open Library.</span>`;
+      return;
+    }
+    const clear = e.target.closest(".mkai-clear");
+    if (clear){
+      if (mk.aiReject) $("#mkAIres").querySelectorAll("[data-url]").forEach(u => mk.aiReject.add(u.dataset.url));
+      $("#mkAIres").hidden = true; $("#mkAIres").innerHTML = "";
+      return;
+    }
+    const b = e.target.closest(".mkai-pick"); if (!b) return;
     const url = b.dataset.url;
     toast("Cover wird geladen …");
     let blob = null;
