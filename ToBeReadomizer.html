@@ -2617,30 +2617,56 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
     const seg = decodeURIComponent((u.pathname.split("/").filter(Boolean).pop() || "").replace(/[-_+]+/g, " ").replace(/\.(html?|php)$/i, "")).trim();
     return seg ? { title: seg, author: "", cover: "" } : null;
   }
+  // KI liest die verlinkte Seite wirklich aus (url_context auf Googles Servern):
+  // Titel, Autor, ISBN und Cover-URLs kommen direkt von der Seite, die der Nutzer eingefügt hat.
+  const URL_PROMPT = u => `Lies die Webseite ${u} und finde heraus, welches Buch dort beschrieben wird (Produktseite, Verlagsseite, Wikipedia-Artikel, Blog o. Ä.).
+Ermittle den vollständigen Titel, die Autorin oder den Autor und die ISBN (falls angegeben). Deutsche Ausgabe bevorzugen.
+Gib zusätzlich bis zu 3 direkte Bild-URLs des Frontcovers an (jpg, png oder webp, möglichst hochauflösend, nur das Frontcover, keine Regal- oder Detailaufnahmen), bevorzugt von derselben Seite oder deren Bildquellen.
+Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": string|null, "covers": [{"url": "https://...", "source": "Name der Quelle"}]}`;
   $("#maGo").addEventListener("click", async () => {
     if (!db || !assets){ toast("Hier geht das gerade nicht."); return; }
     const t0 = $("#maTitle").value.trim(), a = $("#maAuthor").value.trim();
-    const isbn = $("#maIsbn").value.replace(/[^0-9Xx]/g, "");
+    let isbn = $("#maIsbn").value.replace(/[^0-9Xx]/g, "");
     const url = normalizeUrl($("#maUrl").value);
     if (!t0 && !isbn && !url){ toast("Bitte Titel, ISBN oder einen Link eingeben."); return; }
     const msg = $("#maMsg"), go = $("#maGo"); go.disabled = true;
     msg.textContent = "Suche Titel, Autor und Cover …";
     try {
-      let t = t0, author = a, cover = "";
+      let t = t0, author = a;
       const links = url ? [url] : [];
+      const coverUrls = [];
       if (url){
-        const m = await metaFromUrl(url);
-        if (m){ if (!t && m.title) t = m.title; if (m.cover) cover = m.cover; }
+        let m = null, kiOk = false;
+        if (sample && sample.readUrl){
+          msg.textContent = "Die KI liest die verlinkte Seite …";
+          try {
+            const r = await sample.readUrl(URL_PROMPT(url), {});
+            const s = v => typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : "";
+            const rt = s(r && r.title), ra = s(r && r.author), ri = s(r && r.isbn);
+            const rc = (r && Array.isArray(r.covers) ? r.covers : [])
+              .map(c => typeof c === "string" ? c : (c && c.url))
+              .filter(u => u && /^https?:\/\//i.test(u));
+            if (rt){ m = { title: rt, author: ra, isbn: ri, covers: rc }; kiOk = true; }
+          } catch(_){ /* KI gerade nicht verfügbar → normale Suche */ }
+        }
+        if (!m) m = await metaFromUrl(url);
+        if (m){
+          if (!t && m.title) t = m.title;
+          if (m.cover) coverUrls.push(m.cover);
+          if (m.covers && m.covers.length) coverUrls.push(...m.covers);
+          if (kiOk){ if (!author && m.author) author = m.author; if (!isbn && m.isbn) isbn = m.isbn.replace(/[^0-9Xx]/g, ""); }
+        }
       }
-      if (!author || !cover){
+      if (!author || !coverUrls.length){
         const m = await lookupMeta(t, a, isbn);
-        if (m){ if (!t && m.title) t = m.title; if (!author && m.author) author = m.author; if (!cover && m.cover) cover = m.cover; }
+        if (m){ if (!t && m.title) t = m.title; if (!author && m.author) author = m.author; if (!coverUrls.length && m.cover) coverUrls.push(m.cover); }
       }
       t = (t || "").trim() || (isbn ? "ISBN " + isbn : hostOf(url));
       const nb = { title: t, titleAuto: false, author: author || "", isbn: isbn || "", links, addedAt: Date.now(), checked: true, read: false, archived: true, archivedAt: Date.now() };
-      if (cover){
-        const bl = await fetchBlob(cover);
-        if (bl){ const as = await assets.upload(bl); nb.assetId = as.id; nb.url = as.url; nb.isCover = true; }
+      msg.textContent = coverUrls.length ? "Cover wird geladen …" : "Lege das Buch an …";
+      for (const cu of [...new Set(coverUrls)]){
+        const bl = await fetchBlob(cu);
+        if (bl){ const as = await assets.upload(bl); nb.assetId = as.id; nb.url = as.url; nb.isCover = true; break; }
       }
       await db.collection("books").add(nb);
       ["maTitle","maAuthor","maIsbn","maUrl"].forEach(id => $("#" + id).value = "");
@@ -3057,95 +3083,82 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
         const t = setTimeout(res, ms);
         if (signal) signal.addEventListener("abort", () => { clearTimeout(t); rej(Object.assign(new Error("abort"), { name: "AbortError" })); }, { once: true });
       });
+      // Gemeinsame POST-Logik: Modell-Fallback, Retry bei Überlastung, klare Fehlercodes
+      async function post(body, opts){
+        const signal = opts && opts.signal;
+        const DELAYS = [2000, 5000, 10000];
+        let lastErr = { code: "network" };
+        for (const MODEL of MODELS){
+          for (let attempt = 0; attempt <= DELAYS.length; attempt++){
+            if (attempt){
+              try { await sleep(DELAYS[attempt - 1], signal); }
+              catch(_) { throw { code: "cancelled" }; }
+            }
+            let resp;
+            try {
+              resp = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent?key=" + encodeURIComponent(key), {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body),
+                signal
+              });
+            } catch(e){
+              if (e && e.name === "AbortError") throw { code: "cancelled" };
+              throw { code: "network" };
+            }
+            if (resp.ok){
+              const j = await resp.json();
+              let text = "";
+              try { text = (j.candidates[0].content.parts || []).map(p => p.text || "").join(""); } catch(_) { throw { code: "no_response" }; }
+              return text;
+            }
+            let detail = "";
+            try { detail = (await resp.json()).error.message || ""; } catch(_) { try { detail = await resp.text(); } catch(__){} }
+            if (/exceeded your current quota|check your plan and billing/i.test(detail)) throw { code: "quota", detail };   // Tages-/Planlimit: Neuversuchen hilft nicht
+            if (resp.status === 429 || resp.status === 503 || (resp.status >= 500 && /overload|busy/i.test(detail))){ lastErr = { code: "rate_limited", detail }; continue; }
+            if (resp.status === 401 || resp.status === 403) throw { code: "not_granted", detail };
+            if (resp.status === 400 && /api key/i.test(detail)) throw { code: "bad_key", detail };
+            const gone = resp.status === 404 || /not found|not supported|does not exist|decommissioned|shut down/i.test(detail);
+            if (gone){ lastErr = { code: "http_" + resp.status, detail }; break; }
+            throw { code: "http_" + resp.status, detail };
+          }
+        }
+        throw lastErr;
+      }
+      function parseJson(text){
+        const m = text.match(/\{[\s\S]*\}/);
+        return JSON.parse(m ? m[0] : text);
+      }
       async function json(prompt, opts){
         const blobs = opts && Array.isArray(opts.images) ? opts.images : (opts && opts.images ? [opts.images] : []);
         const parts = [{ text: prompt }];
         for (const b of blobs) parts.push({ inline_data: { mime_type: b.type || "image/jpeg", data: await blobToBase64(b) } });
-        const signal = opts && opts.signal;
-        const DELAYS = [2000, 5000, 10000];
-        let lastErr = { code: "network" };
-        for (const MODEL of MODELS){
-          for (let attempt = 0; attempt <= DELAYS.length; attempt++){
-            if (attempt){
-              try { await sleep(DELAYS[attempt - 1], signal); }
-              catch(_) { throw { code: "cancelled" }; }
-            }
-            let resp;
-            try {
-              resp = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent?key=" + encodeURIComponent(key), {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json" } }),
-                signal
-              });
-            } catch(e){
-              if (e && e.name === "AbortError") throw { code: "cancelled" };
-              throw { code: "network" };
-            }
-            if (resp.ok){
-              const j = await resp.json();
-              let text = "";
-              try { text = (j.candidates[0].content.parts || []).map(p => p.text || "").join(""); } catch(_) { throw { code: "no_response" }; }
-              const m = text.match(/\{[\s\S]*\}/);
-              try { return JSON.parse(m ? m[0] : text); } catch(_) { throw { code: "parse" }; }
-            }
-            let detail = "";
-            try { detail = (await resp.json()).error.message || ""; } catch(_) { try { detail = await resp.text(); } catch(__){} }
-            if (/exceeded your current quota|check your plan and billing/i.test(detail)) throw { code: "quota", detail };   // Tages-/Planlimit: Neuversuchen hilft nicht
-            if (resp.status === 429 || resp.status === 503 || (resp.status >= 500 && /overload|busy/i.test(detail))){ lastErr = { code: "rate_limited", detail }; continue; }
-            if (resp.status === 401 || resp.status === 403) throw { code: "not_granted", detail };
-            if (resp.status === 400 && /api key/i.test(detail)) throw { code: "bad_key", detail };
-            const gone = resp.status === 404 || /not found|not supported|does not exist|decommissioned|shut down/i.test(detail);
-            if (gone){ lastErr = { code: "http_" + resp.status, detail }; break; }
-            throw { code: "http_" + resp.status, detail };
-          }
-        }
-        throw lastErr;
+        try { return parseJson(await post({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json" } }, opts)); }
+        catch(e){ if (e && e.code) throw e; throw { code: "parse" }; }
       }
       // Suche mit Google-Search-Grounding (z. B. für Cover-Vorschläge aus dem Web)
       async function search(prompt, opts){
-        const signal = opts && opts.signal;
-        const DELAYS = [2000, 5000, 10000];
-        let lastErr = { code: "network" };
-        for (const MODEL of MODELS){
-          for (let attempt = 0; attempt <= DELAYS.length; attempt++){
-            if (attempt){
-              try { await sleep(DELAYS[attempt - 1], signal); }
-              catch(_) { throw { code: "cancelled" }; }
-            }
-            let resp;
-            try {
-              resp = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent?key=" + encodeURIComponent(key), {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], tools: [{ google_search: {} }] }),
-                signal
-              });
-            } catch(e){
-              if (e && e.name === "AbortError") throw { code: "cancelled" };
-              throw { code: "network" };
-            }
-            if (resp.ok){
-              const j = await resp.json();
-              let text = "";
-              try { text = (j.candidates[0].content.parts || []).map(p => p.text || "").join(""); } catch(_) { throw { code: "no_response" }; }
-              const m = text.match(/\{[\s\S]*\}/);
-              try { return JSON.parse(m ? m[0] : text); } catch(_) { throw { code: "parse" }; }
-            }
-            let detail = "";
-            try { detail = (await resp.json()).error.message || ""; } catch(_) { try { detail = await resp.text(); } catch(__){} }
-            if (/exceeded your current quota|check your plan and billing/i.test(detail)) throw { code: "quota", detail };   // Tages-/Planlimit: Neuversuchen hilft nicht
-            if (resp.status === 429 || resp.status === 503 || (resp.status >= 500 && /overload|busy/i.test(detail))){ lastErr = { code: "rate_limited", detail }; continue; }
-            if (resp.status === 401 || resp.status === 403) throw { code: "not_granted", detail };
-            if (resp.status === 400 && /api key/i.test(detail)) throw { code: "bad_key", detail };
-            const gone = resp.status === 404 || /not found|not supported|does not exist|decommissioned|shut down/i.test(detail);
-            if (gone){ lastErr = { code: "http_" + resp.status, detail }; break; }
-            throw { code: "http_" + resp.status, detail };
+        try { return parseJson(await post({ contents: [{ parts: [{ text: prompt }] }], tools: [{ google_search: {} }] }, opts)); }
+        catch(e){ if (e && e.code) throw e; throw { code: "parse" }; }
+      }
+      // Liest eine verlinkte Webseite wirklich aus (url_context läuft auf Googles Servern und umgeht so die
+      // Browser-Sperre CORS); google_search ergänzt fehlende Daten, falls die Seite nicht erreichbar ist.
+      async function readUrl(prompt, opts){
+        const attempts = [
+          { contents: [{ parts: [{ text: prompt }] }], tools: [{ url_context: {} }, { google_search: {} }] },
+          { contents: [{ parts: [{ text: prompt }] }], tools: [{ google_search: {} }] }   // falls url_context nicht unterstützt wird
+        ];
+        let lastErr = null;
+        for (const body of attempts){
+          try { return parseJson(await post(body, opts)); }
+          catch(e){
+            lastErr = e;
+            if (e && ["cancelled", "quota", "bad_key", "not_granted", "network"].includes(e.code)) throw e;
           }
         }
         throw lastErr;
       }
-      return { limits: async () => ({ images: true }), json, search };
+      return { limits: async () => ({ images: true }), json, search, readUrl };
     }
 
     async function toDataUrl(blob){
