@@ -1063,17 +1063,69 @@
   let sample = null, checking = false;
   const CHECK_PROMPT = `Du siehst ein Bild, das als Buch in eine Bibliothek eingepflegt wurde.
 1. Ist es das Frontcover eines Buches (Vorderseite mit Titel/Gestaltung, frontal fotografiert oder gescannt)? Buchrücken, Rückseite, Innenseiten, ein Regal mit vielen Büchern, Fotos ohne Buch oder ein Buch, das nur klein im Bild ist, gelten NICHT als Cover.
-2. Welches Buch ist es? Nutze sichtbaren Text (Titel, Autor, ISBN) und erkennbare Gestaltung. Rate nicht: wenn unsicher, null.
-Antworte nur mit JSON: {"isCover": true|false, "title": string|null, "author": string|null}
-Beispiel: {"isCover": false, "title": "Der Process", "author": "Franz Kafka"}`;
+2. Welches Buch ist es? Lies den sichtbaren Text sehr genau Buchstabe für Buchstabe (Titel, Untertitel, Autor, Verlag, ISBN, Reihe) und achte auf Groß-/Kleinschreibung und Umlaute. Deutsche Ausgaben sind am wahrscheinlichsten. Gib bis zu 3 Kandidaten an, den wahrscheinlichsten zuerst. Rate nicht: nimm nur Text, den du auf dem Bild tatsächlich lesen kannst; wenn nichts lesbar ist, bleibt die Liste leer.
+Antworte nur mit JSON: {"isCover": true|false, "candidates": [{"title": string, "author": string|null}]}
+Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "Franz Kafka"}, {"title": "Der Prozess", "author": "Franz Kafka"}]}`;
+
+  // Online-Abgleich: Die KI-Lesung wird gegen echte Buchdaten (Google Books DE, Open Library) geprüft.
+  // Erst ein ausreichend ähnlicher Treffer (Titel + Autor) wird übernommen – so werden Lesefehler ausgeglichen.
+  function normTokens(s){
+    return (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss")
+      .replace(/[^a-z0-9]+/g, " ").split(/\s+/).filter(Boolean);
+  }
+  function tokenHit(need, have){
+    const H = new Set(normTokens(have)), N = normTokens(need);
+    if (!N.length) return 0;
+    let hit = 0; N.forEach(t => { if (H.has(t)) hit++; });
+    return hit / N.length;
+  }
+  async function verifyMeta(t, a, signal){
+    if (!t || !t.trim()) return null;
+    const q = [t, a].filter(Boolean).join(" ");
+    const pick = (arr, getT, getA) => {
+      let best = null, bs = 0;
+      (arr || []).forEach(x => {
+        const ti = getT(x); if (!ti) return;
+        const ts = tokenHit(t, ti); if (!ts) return;
+        const as = a && getA(x) ? tokenHit(a, getA(x)) : 1;
+        const sc = ts * 0.8 + as * 0.2;
+        if (sc > bs){ bs = sc; best = x; }
+      });
+      return best && bs >= 0.55 ? best : null;
+    };
+    try {
+      const r = await fetch("https://www.googleapis.com/books/v1/volumes?q=" + encodeURIComponent(q) + "&country=DE&maxResults=5", { signal });
+      if (r.ok){
+        const best = pick(((await r.json()).items || []).map(it => (it && it.volumeInfo) || {}), v => v.title, v => (v.authors || []).join(" "));
+        if (best){
+          const ids = best.industryIdentifiers || [];
+          return { title: best.title, author: (best.authors || []).join(", "), isbn: (ids.find(x => x.type === "ISBN_13") || ids[0] || {}).identifier || "", source: "Google Books" };
+        }
+      }
+    } catch(_){}
+    try {
+      const r = await fetch("https://openlibrary.org/search.json?q=" + encodeURIComponent(q) + "&limit=5&fields=title,author_name", { signal });
+      if (r.ok){
+        const best = pick((await r.json()).docs || [], d => d.title, d => (d.author_name || []).join(" "));
+        if (best) return { title: best.title, author: (best.author_name || []).join(", "), isbn: "", source: "Open Library" };
+      }
+    } catch(_){}
+    return null;
+  }
 
   async function checkBlob(blob){
     const r = await sample.json(CHECK_PROMPT, { images: blob, modelTier: "default" });
-    return {
-      isCover: r && typeof r.isCover === "boolean" ? r.isCover : null,
-      title: r && typeof r.title === "string" && r.title.trim() ? r.title.trim().slice(0, 200) : null,
-      author: r && typeof r.author === "string" && r.author.trim() ? r.author.trim().slice(0, 200) : null,
-    };
+    const isCover = r && typeof r.isCover === "boolean" ? r.isCover : null;
+    const list = r && Array.isArray(r.candidates) ? r.candidates : [r];   // alte Ein-Kandidaten-Antwort weiter verstanden
+    for (const c of list){
+      const t = c && typeof c.title === "string" && c.title.trim() ? c.title.trim().slice(0, 200) : "";
+      if (!t) continue;
+      const a = c && typeof c.author === "string" && c.author.trim() ? c.author.trim().slice(0, 200) : "";
+      const v = await verifyMeta(t, a);
+      if (v) return { isCover, title: v.title.slice(0, 200), author: (v.author || a).slice(0, 200), verified: v.source };
+      return { isCover, title: t, author: a || null, verified: null };
+    }
+    return { isCover, title: null, author: null, verified: null };
   }
 
   function checkUpdate(b, r){
@@ -1687,9 +1739,9 @@ Antworte nur mit JSON: {"covers": [{"url": "https://...", "source": "Name der Qu
   });
 
   const IDENT_PROMPT = `Das Bild ist ein Ausschnitt, auf dem jemand ein bestimmtes Buch markiert hat. Welches Buch ist es?
-Nutze sichtbaren Text (Titel, Untertitel, Autor, Verlag, ISBN) und die Gestaltung. Erfinde nichts: was du nicht sicher erkennst, ist null.
-Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": string|null, "isFrontCover": true|false}
-Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "isFrontCover": true}`;
+Lies den sichtbaren Text sehr genau Buchstabe für Buchstabe (Titel, Untertitel, Autor, Verlag, ISBN, Reihe) und achte auf Groß-/Kleinschreibung und Umlaute. Deutsche Ausgaben sind am wahrscheinlichsten. Gib bis zu 3 Kandidaten an, den wahrscheinlichsten zuerst. Erfinde nichts: nimm nur Text, den du auf dem Bild tatsächlich lesen kannst.
+Antworte nur mit JSON: {"isFrontCover": true|false, "candidates": [{"title": string, "author": string|null, "isbn": string|null}]}
+Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": "9783150099001"}]}`;
 
   async function goStep2(sel){
     let blob;
@@ -1710,13 +1762,25 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
     try {
       const r = await sample.json(IDENT_PROMPT, { images: blob, modelTier: "default", signal: mk.ctl.signal });
       const s = v => typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : "";
-      const t = s(r && r.title), a = s(r && r.author), i = s(r && r.isbn);
+      const list = r && Array.isArray(r.candidates) ? r.candidates : [r];   // alte Ein-Kandidaten-Antwort weiter verstanden
+      let t = "", a = "", i = "", from = "";
+      for (const c of list){
+        const ct = s(c && c.title);
+        if (!ct) continue;
+        const ca = s(c && c.author), ci = s(c && c.isbn);
+        const v = await verifyMeta(ct, ca, mk.ctl ? mk.ctl.signal : undefined);
+        t = v ? v.title.slice(0, 200) : ct;
+        a = v && v.author ? v.author.slice(0, 200) : ca;
+        i = ci || (v && v.isbn ? v.isbn : "");
+        from = v ? v.source : "";
+        break;
+      }
       if (t) $("#mkTitle").value = t;
       if (a) $("#mkAuthor").value = a;
       if (i) $("#mkIsbn").value = i;
       updateLinks();
       $("#mkMsg").textContent = t
-        ? (r.isFrontCover === false ? "Erkannt – aber der Ausschnitt zeigt nicht die Vorderseite. Such lieber ein Cover über die Links." : "Erkannt. Prüf die Angaben und korrigiere sie bei Bedarf.")
+        ? (r && r.isFrontCover === false ? "Erkannt – aber der Ausschnitt zeigt nicht die Vorderseite. Such lieber ein Cover über die Links." : from ? "Erkannt und mit " + from + " abgeglichen. Prüf die Angaben und korrigiere sie bei Bedarf." : "Erkannt. Prüf die Angaben und korrigiere sie bei Bedarf.")
         : "Nicht sicher erkannt – gib den Titel bitte selbst ein.";
     } catch(e){
       if (e && e.code === "cancelled") return;
