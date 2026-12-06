@@ -267,6 +267,15 @@
   .mk-links{margin-top:22px}
   .mk-links .cap{display:block;font-size:14px;font-weight:600;color:var(--primary);margin:0 0 12px 4px}
   .mk-links .row{justify-content:flex-start}
+  .mk-links .lkadd{display:flex;gap:8px;margin-top:10px}
+  .mk-links .lkadd input{flex:1;min-width:0;border:1px solid var(--outline);border-radius:12px;background:transparent;color:var(--on-surface);font-family:inherit;font-size:15px;padding:10px 14px;outline:none}
+  .mk-links .lkadd input:focus{border-color:var(--primary)}
+  .lk{display:inline-flex;align-items:center;gap:4px}
+  .lk .pill{padding:0 12px}
+  .lkx{width:28px;height:28px;border-radius:50%;border:0;background:var(--surface-container-highest);color:var(--on-surface-variant);font:600 12px/1 system-ui,sans-serif;cursor:pointer;display:grid;place-items:center}
+  .lkx:active{background:var(--error-container);color:var(--on-error-container)}
+  #manualAdd{margin-top:18px;text-align:left}
+  #manualAdd .cap{display:block;font-size:14px;font-weight:600;color:var(--primary);margin:0 0 12px 4px}
   .mk-extra{border-top:1px solid var(--outline-variant);padding-top:16px;margin-top:20px}
   .mk-extra[hidden]{display:none}
   .mk-step-note{margin:0;text-align:center;color:var(--on-surface-variant);font-size:15px}
@@ -676,6 +685,14 @@
         <div class="mkai" id="mkAIres" hidden></div>
         <div class="paste" id="mkPaste" contenteditable="true" aria-label="Einfügen" spellcheck="false" autocorrect="off" data-ph="Kopiertes Bild hier einfügen (tippen, lange drücken)"></div>
       </div>
+      <div class="mk-links">
+        <span class="cap">Links zum Buch</span>
+        <div class="row" id="mkLinkList"></div>
+        <div class="lkadd">
+          <input id="mkLinkUrl" type="url" inputmode="url" placeholder="https://… Link einfügen">
+          <button class="pill" id="mkLinkAdd">Hinzufügen</button>
+        </div>
+      </div>
       <div class="mk-row mk-extra" id="mkEditRow" hidden>
         <button class="pill" id="mkRead">Gelesen</button>
         <button class="pill" id="mkArch">Archivieren</button>
@@ -728,6 +745,17 @@
       <b id="addHead">Buch hinzufügen</b><span></span>
     </div>
     <p class="note" id="libnote" style="text-align:center;margin:0 0 10px"></p>
+    <div class="group manual" id="manualAdd" hidden>
+      <span class="cap">Buch ohne Bild anlegen</span>
+      <div class="form">
+        <label><span>Titel</span><input id="maTitle" maxlength="200" placeholder="Titel"></label>
+        <label><span>Autor</span><input id="maAuthor" maxlength="200" placeholder="optional – wird sonst gesucht"></label>
+        <label><span>ISBN</span><input id="maIsbn" maxlength="20" inputmode="numeric" placeholder="optional"></label>
+        <label><span>Link</span><input id="maUrl" type="url" inputmode="url" placeholder="https://… optional"></label>
+      </div>
+      <button class="pill prominent" id="maGo" style="width:100%;height:52px;border-radius:16px;margin-top:12px">Buch anlegen – Daten &amp; Cover automatisch suchen</button>
+      <p class="note" id="maMsg" style="margin:8px 0 0"></p>
+    </div>
   </div>
 </div>
 <div class="marker" id="expSheet">
@@ -1353,7 +1381,7 @@ Beispiel: {"isCover": false, "title": "Der Process", "author": "Franz Kafka"}`;
     const b = books.find(x => x.id === currentId);
     if (!b || !canWrite) return;
     if (!hasImage(b)) { openEditor(b); return; }
-    mk.book = b; mk.sel = null; mk.crop = null; mk.edit = false; mk.aiReject = new Set(); mk.tags = bookTags(b).slice(); renderTagPick();
+    mk.book = b; mk.sel = null; mk.crop = null; mk.edit = false; mk.aiReject = new Set(); mk.links = (b.links || []).slice(); renderLinks(); mk.tags = bookTags(b).slice(); renderTagPick();
     mk.rating = Object.assign({}, b.rating || {}); renderRate();
     $("#mkEditRow").hidden = true;
     $("#mkBack").textContent = "Neu markieren"; $("#mkBack").hidden = false; $("#mkTitleOnly").hidden = false;
@@ -1374,7 +1402,7 @@ Beispiel: {"isCover": false, "title": "Der Process", "author": "Franz Kafka"}`;
   function openEditor(b){
     if (!b || !canWrite) return;
     if (mk.ctl) mk.ctl.abort();
-    mk.book = b; mk.sel = null; mk.crop = null; mk.edit = true; mk.aiReject = new Set(); mk.tags = bookTags(b).slice(); renderTagPick();
+    mk.book = b; mk.sel = null; mk.crop = null; mk.edit = true; mk.aiReject = new Set(); mk.links = (b.links || []).slice(); renderLinks(); mk.tags = bookTags(b).slice(); renderTagPick();
     $("#mkImg").src = b.photoAssetId ? photoSrc(b) : srcOf(b);
     $("#mkSel").hidden = true; $("#mkGo").disabled = true;
     $("#mkCrop").src = srcOf(b);
@@ -1516,6 +1544,34 @@ Beispiel: {"isCover": false, "title": "Der Process", "author": "Franz Kafka"}`;
     $("#mkG").href = "https://www.google.com/search?tbm=isch&q=" + encodeURIComponent((q || "Buch") + " Buchcover");
   }
   ["mkTitle","mkAuthor","mkIsbn"].forEach(id => $("#" + id).addEventListener("input", updateLinks));
+
+  // ---------- Links zum Buch (bleiben gespeichert und sind klickbar) ----------
+  function hostOf(u){ try { return new URL(u).hostname.replace(/^www\./, ""); } catch(_){ return String(u).slice(0, 40); } }
+  function renderLinks(){
+    $("#mkLinkList").innerHTML = (mk.links || []).map(u =>
+      `<span class="lk"><a class="pill tint" href="${esc(u)}" target="_blank" rel="noopener">${esc(hostOf(u))} ↗</a><button type="button" class="lkx" data-u="${esc(u)}" aria-label="Link entfernen">✕</button></span>`).join("");
+  }
+  $("#mkLinkAdd").addEventListener("click", async () => {
+    if (!mk.book) return;
+    const u = normalizeUrl($("#mkLinkUrl").value);
+    if (!u){ toast("Bitte einen gültigen Link einfügen."); return; }
+    if ((mk.links || []).includes(u)){ toast("Dieser Link ist schon gespeichert."); return; }
+    const before = mk.links || [];
+    mk.links = before.concat([u]);
+    $("#mkLinkUrl").value = "";
+    renderLinks();
+    try { await db.collection("books").doc(mk.book.id).update({ links: mk.links }); }
+    catch(_){ mk.links = before; renderLinks(); toast("Link konnte nicht gespeichert werden."); }
+  });
+  $("#mkLinkList").addEventListener("click", async e => {
+    const x = e.target.closest(".lkx"); if (!x || !mk.book) return;
+    const u = x.dataset.u;
+    const before = mk.links || [];
+    mk.links = before.filter(v => v !== u);
+    renderLinks();
+    try { await db.collection("books").doc(mk.book.id).update({ links: mk.links }); }
+    catch(_){ mk.links = before; renderLinks(); toast("Link konnte nicht entfernt werden."); }
+  });
 
   // ---------- KI-Coversuche (Gemini mit Google-Search-Grounding) ----------
   const AI_COVER_PROMPT = (t, a, i) => `Suche im Internet nach dem Frontcover (Vorderseite) des Buches${t ? ` „${t}“` : ""}${a ? ` von ${a}` : ""}${i ? ` (ISBN ${i})` : ""}.
@@ -2438,6 +2494,103 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
   ["dragleave","drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
   drop.addEventListener("drop", e => upload(e.dataTransfer.files));
 
+  // ---------- Buch manuell oder per Link anlegen (Daten + Cover automatisch) ----------
+  function normalizeUrl(u){
+    u = (u || "").trim(); if (!u) return "";
+    if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+    try { return new URL(u).href; } catch(_){ return ""; }
+  }
+  async function fetchBlob(url, signal){
+    try {
+      const r = await fetch(url, { mode: "cors", referrerPolicy: "no-referrer", signal });
+      if (!r.ok) return null;
+      const bl = await r.blob();
+      return bl.size && bl.type.startsWith("image/") ? bl : null;
+    } catch(_){ return null; }
+  }
+  // Metadaten-Suche: Google Books (deutscher Markt) → Open Library
+  async function lookupMeta(t, a, isbn){
+    const q = isbn ? "isbn:" + isbn : [t, a].filter(Boolean).join(" ");
+    if (!q) return null;
+    try {
+      const r = await fetch("https://www.googleapis.com/books/v1/volumes?q=" + encodeURIComponent(q) + "&country=DE&maxResults=5");
+      if (r.ok){
+        const j = await r.json();
+        const it = (j.items || []).find(x => x.volumeInfo);
+        if (it){
+          const v = it.volumeInfo, il = v.imageLinks || {};
+          let cu = il.thumbnail || il.smallThumbnail || "";
+          if (cu) cu = cu.replace(/^http:/, "https:").replace(/&edge=curl/, "").replace(/zoom=1/, "zoom=2");
+          return { title: v.title || "", author: (v.authors || []).join(", "), cover: cu };
+        }
+      }
+    } catch(_){}
+    try {
+      const r = await fetch("https://openlibrary.org/search.json?q=" + encodeURIComponent(q) + "&limit=1&fields=title,author_name,cover_i");
+      if (r.ok){
+        const d = ((await r.json()).docs || [])[0];
+        if (d) return { title: d.title || "", author: (d.author_name || []).join(", "), cover: d.cover_i ? "https://covers.openlibrary.org/b/id/" + d.cover_i + "-L.jpg" : "" };
+      }
+    } catch(_){}
+    return null;
+  }
+  // Spezialfälle: Link selbst auswerten (Wikipedia-Artikel → echter Titel + Artikelbild)
+  async function metaFromUrl(url){
+    let u; try { u = new URL(url); } catch(_){ return null; }
+    if (/(^|\.)wikipedia\.org$/i.test(u.hostname)){
+      const lang = u.hostname.split(".")[0];
+      const title = decodeURIComponent((u.pathname.split("/wiki/")[1] || "").replace(/_/g, " "));
+      if (title){
+        try {
+          const r = await fetch("https://" + lang + ".wikipedia.org/w/api.php?action=query&format=json&origin=*&titles=" + encodeURIComponent(title) + "&prop=pageimages&piprop=thumbnail&pithumbsize=800");
+          if (r.ok){
+            const p = Object.values(((await r.json()).query || {}).pages || {})[0];
+            if (p) return { title: p.title || "", author: "", cover: (p.thumbnail && p.thumbnail.source) || "" };
+          }
+        } catch(_){}
+      }
+    }
+    const seg = decodeURIComponent((u.pathname.split("/").filter(Boolean).pop() || "").replace(/[-_+]+/g, " ").replace(/\.(html?|php)$/i, "")).trim();
+    return seg ? { title: seg, author: "", cover: "" } : null;
+  }
+  $("#maGo").addEventListener("click", async () => {
+    if (!db || !assets){ toast("Hier geht das gerade nicht."); return; }
+    const t0 = $("#maTitle").value.trim(), a = $("#maAuthor").value.trim();
+    const isbn = $("#maIsbn").value.replace(/[^0-9Xx]/g, "");
+    const url = normalizeUrl($("#maUrl").value);
+    if (!t0 && !isbn && !url){ toast("Bitte Titel, ISBN oder einen Link eingeben."); return; }
+    const msg = $("#maMsg"), go = $("#maGo"); go.disabled = true;
+    msg.textContent = "Suche Titel, Autor und Cover …";
+    try {
+      let t = t0, author = a, cover = "";
+      const links = url ? [url] : [];
+      if (url){
+        const m = await metaFromUrl(url);
+        if (m){ if (!t && m.title) t = m.title; if (m.cover) cover = m.cover; }
+      }
+      if (!author || !cover){
+        const m = await lookupMeta(t, a, isbn);
+        if (m){ if (!t && m.title) t = m.title; if (!author && m.author) author = m.author; if (!cover && m.cover) cover = m.cover; }
+      }
+      t = (t || "").trim() || (isbn ? "ISBN " + isbn : hostOf(url));
+      const nb = { title: t, titleAuto: false, author: author || "", isbn: isbn || "", links, addedAt: Date.now(), checked: true, read: false, archived: true, archivedAt: Date.now() };
+      if (cover){
+        const bl = await fetchBlob(cover);
+        if (bl){ const as = await assets.upload(bl); nb.assetId = as.id; nb.url = as.url; nb.isCover = true; }
+      }
+      await db.collection("books").add(nb);
+      ["maTitle","maAuthor","maIsbn","maUrl"].forEach(id => $("#" + id).value = "");
+      msg.textContent = "";
+      closeAdd();
+      libTab = "arch"; try { localStorage.setItem("tbr-tab", libTab); } catch(_){}
+      renderLib();
+      toast(`„${t}“ in Explore angelegt${nb.assetId ? " – mit Cover." : " (kein Cover gefunden)."}`);
+    } catch(err){
+      msg.textContent = "";
+      toast("Anlegen hat nicht geklappt" + (err && (err.code || err.message) ? " (" + (err.code || err.message) + ")" : "") + ".");
+    } finally { go.disabled = false; }
+  });
+
   // ---------- Sticky header: add sheet, sort menu ----------
   $("#addBody").appendChild($("#drop"));          // the add area lives in its own sheet
   function openAdd(){ closeSortMenu(); closeSettingsMenu(); $("#addSheet").classList.add("open"); }
@@ -2666,6 +2819,7 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
     if (canWrite && !sample){ const n = $("#aiNote"); if (n) n.textContent = "Die KI-Erkennung ist aus – kein Gemini-Schlüssel gefunden. Bücher werden mit dem Dateinamen benannt."; }
     $("#drop").hidden = !canWrite;
     $("#addBtn").hidden = !canWrite;
+    $("#manualAdd").hidden = !canWrite;
     $("#csvLabel").hidden = !canWrite;
     if (canWrite) claude.use("downloads").then(d => { downloads = d; $("#exportDesk").hidden = !d; $("#csvExportBtn").hidden = !d; }).catch(() => {});
     $("#logoutBtn").hidden = false;   // angemeldet, wenn die Bibliothek geladen ist
