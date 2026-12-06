@@ -299,6 +299,34 @@
   .stags:empty{display:none}
   .tile .tt{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}
   .tile .tt:empty{display:none}
+  /* Listenansicht */
+  #grid.list{display:block}
+  .lrow{display:grid;grid-template-columns:minmax(84px,1.1fr) minmax(130px,2fr) auto auto auto;align-items:center;gap:10px;padding:8px 6px;border-bottom:1px solid var(--outline-variant);cursor:pointer}
+  .lrow:focus-visible{outline:2px solid var(--primary);outline-offset:-2px;border-radius:12px}
+  .lrow .la{color:var(--on-surface-variant);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lrow .lt{font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lrow .rstars{margin:0;font-size:12px;white-space:nowrap}
+  .lrow .loff{color:var(--on-surface-variant);font-size:12px}
+  .lrow.archived{opacity:.55}
+  .lrow.picked{box-shadow:inset 0 0 0 2px var(--primary);border-radius:12px;background:var(--surface-container-high)}
+  .ldots{display:flex;gap:4px;justify-content:flex-end}
+  .ldot{width:10px;height:10px;border-radius:50%;background:hsl(var(--th) 62% 52%);flex:none}
+  .lacts{display:flex;gap:2px}
+  .lacts button{width:32px;height:32px;border-radius:999px;border:0;cursor:pointer;display:grid;place-items:center;background:transparent;color:var(--on-surface-variant)}
+  .lacts button:active{background:var(--surface-container-highest)}
+  .lacts .del{color:var(--error)}
+  .lacts .msr{font-size:17px}
+  @media (hover:hover){.lacts{opacity:0;transition:opacity .15s}.lrow:hover .lacts,.lacts:focus-within{opacity:1}}
+  .lhead{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:16px 6px 8px;border-bottom:1px solid var(--outline-variant)}
+  .lhead b{font-size:15px}
+  .lhead .ls{color:var(--on-surface-variant);font-size:12.5px}
+  .lhead .ldots{margin-left:auto}
+  @media (max-width:600px){
+    .lrow{grid-template-columns:minmax(64px,1fr) minmax(96px,1.6fr) auto auto auto;gap:8px;padding:8px 4px}
+    .lrow .la{font-size:12px}
+    .lrow .lt{font-size:13px}
+    .lhead{padding:14px 4px 6px}
+  }
   .tagpick{width:100%}
   .tagpick .cap{display:block;font-size:14px;font-weight:600;color:var(--primary);margin:2px 0 10px 4px}
   .tagpick .row{justify-content:flex-start}
@@ -498,11 +526,12 @@
         <div class="libtabs" id="libTabs" role="tablist" aria-label="Ansicht">
           <button data-tab="pool" role="tab">Pool<span class="n"></span></button>
           <button data-tab="read" role="tab">Gelesen<span class="n"></span></button>
-          <button data-tab="arch" role="tab">Archiv<span class="n"></span></button>
+          <button data-tab="arch" role="tab">Explore<span class="n"></span></button>
         </div>
         <button class="hbtn" id="undoBtn" hidden aria-label="Rückgängig: gelöschtes Buch wiederherstellen"><span class="msr" aria-hidden="true">undo</span></button>
         <button class="hbtn" id="searchBtn" aria-label="Suchen" aria-expanded="false"><span class="msr" aria-hidden="true">search</span><span class="fb" aria-hidden="true">⌕</span></button>
         <button class="hbtn" id="sortBtn" aria-label="Sortieren" aria-haspopup="true" aria-expanded="false"><span class="msr" aria-hidden="true">swap_vert</span><span class="fb" aria-hidden="true">⇅</span></button>
+        <button class="hbtn" id="viewBtn" aria-label="Listenansicht" aria-pressed="false"><span class="msr" aria-hidden="true">view_agenda</span><span class="fb" aria-hidden="true">≡</span></button>
         <button class="hbtn" id="selStart" hidden aria-label="Auswählen"><span class="msr" aria-hidden="true">checklist</span><span class="fb" aria-hidden="true">☑︎</span></button>
         <button class="hbtn add" id="addBtn" hidden aria-label="Buch hinzufügen"><span class="msr" aria-hidden="true">add</span><span class="fb" aria-hidden="true">+</span></button>
         <div class="sortmenu" id="sortbar" hidden role="menu" aria-label="Sortieren">
@@ -511,9 +540,12 @@
           <button data-sort="title" role="menuitemradio">Titel</button>
           <button data-sort="author" role="menuitemradio">Autor</button>
           <button data-sort="rating" role="menuitemradio">Bewertung</button>
+          <button data-sort="stars" role="menuitemradio">Sterne</button>
+          <button data-sort="tags" role="menuitemradio">Tags</button>
           <div class="smsep"></div>
           <button id="sortDir" aria-label="Sortierrichtung umkehren"></button>
           <button id="onlyPool" aria-pressed="false">Nur gefilterten Pool</button>
+          <button id="groupByBtn" aria-pressed="false">Nach Autor gruppieren</button>
         </div>
       </div>
       <div class="srow" id="srow" hidden>
@@ -533,7 +565,7 @@
   <button class="selact" id="selAll"><span class="msr" aria-hidden="true">select_all</span>Alle</button>
   <button class="selact" id="selTags"><span class="msr" aria-hidden="true">sell</span>Tags</button>
   <button class="selact" id="selMoveA"><span class="msr" aria-hidden="true">auto_stories</span><span class="lbl">Gelesen</span></button>
-  <button class="selact" id="selMoveB"><span class="msr" aria-hidden="true">archive</span><span class="lbl">Archiv</span></button>
+  <button class="selact" id="selMoveB"><span class="msr" aria-hidden="true">archive</span><span class="lbl">Explore</span></button>
   <button class="selact danger" id="selDel"><span class="msr" aria-hidden="true">delete</span>Löschen</button>
 </div>
 <div class="marker" id="bulkSheet">
@@ -652,7 +684,7 @@
       <button data-t="file" role="radio">Wie in Datei</button>
       <button data-t="pool" role="radio">Pool</button>
       <button data-t="read" role="radio">Gelesen</button>
-      <button data-t="arch" role="radio">Archiv</button>
+      <button data-t="arch" role="radio">Explore</button>
     </div>
     <p class="note" id="csvExtra" style="margin:10px 4px 0"></p>
     <label class="csvopt"><input type="checkbox" id="csvSkipDup" checked> Bücher überspringen, die es schon gibt (gleicher Titel & Autor) <span id="csvDupN"></span></label>
@@ -681,7 +713,7 @@
     <span class="cap csvcap">Aufteilung</span>
     <div class="libtabs" id="expSplit" role="radiogroup">
       <button data-v="one" role="radio">Eine Datei</button>
-      <button data-v="three" role="radio">Pool · Gelesen · Archiv</button>
+      <button data-v="three" role="radio">Pool · Gelesen · Explore</button>
     </div>
     <label class="csvopt"><input type="checkbox" id="expImg"> Bilder mitexportieren (Cover und Originalfotos im Ordner „bilder“, verknüpft über die Spalten „Cover-Datei“ und „Originalfoto-Datei“)</label>
     <p class="note" id="expNote" style="margin:10px 4px 0"></p>
@@ -831,7 +863,7 @@
       let head, text;
       if (!books.length){ head = "Noch keine Bücher"; text = canWrite ? "Lade unten Buchcover hoch – dann zeige ich dir zufällig eins." : "Hier wurden noch keine Bücher eingepflegt."; }
       else if (!pool.length && poolTags.length && active().length){ head = "Keine Treffer"; text = "Kein Buch im Pool hat diese Tags. Wähl oben andere Tags oder „Alle“."; }
-      else if (!pool.length){ head = "Pool ist leer"; text = "Alle Bücher sind archiviert. Hol unten im Archiv welche zurück."; }
+      else if (!pool.length){ head = "Pool ist leer"; text = "Alle Bücher sind archiviert. Hol unten in Explore welche zurück."; }
       else { head = `${pool.length} ${pool.length === 1 ? "Buch wartet" : "Bücher warten"}`; text = "Tippe auf „Zufälliges Buch“ – der Würfel entscheidet."; }
       stage.innerHTML = `<div class="empty glass"><div><b>${esc(head)}</b>${esc(text)}</div></div>`;
       $("#title").textContent = ""; $("#hint").textContent = ""; renderMeta(null); $("#markBtn").hidden = true;
@@ -886,6 +918,48 @@
       </div>`;
   }
 
+  // ---------- Listenansicht (Autor · Titel · Sterne · Bewertung, Tags als Punkte) ----------
+  const tagDot = t => `<i class="ldot" style="--th:${Number(t.hue) || 262}" title="${esc(t.name)}"></i>`;
+  function listRowHtml(b, kind){
+    const isArchived = kind !== "pool";
+    const rowAct = !isArchived ? 'data-act="show"' : (canWrite ? 'data-act="edit"' : "");
+    return `<div class="lrow${isArchived ? " archived" : ""}${selMode ? " selmode" : ""}${selMode && selected.has(b.id) ? " picked" : ""}" data-id="${esc(b.id)}" ${rowAct} ${selMode ? `role="checkbox" aria-checked="${selected.has(b.id)}" tabindex="0"` : ""}>
+      <span class="la">${esc(b.author || "")}</span>
+      <span class="lt" ${canWrite && !selMode ? 'data-act="rename" title="Titel ändern"' : ""}>${esc(b.title || "Ohne Titel")}</span>
+      ${hasRating(b) ? starsHtml(b.rating, true) : `<span class="loff" aria-label="Keine Bewertung">–</span>`}
+      <span class="ldots">${bookTags(b).map(id => tagDot(tagById(id))).join("")}</span>
+      ${canWrite && !selMode ? `<span class="lacts"><button data-act="edit" aria-label="Bearbeiten"><span class="msr" aria-hidden="true">edit</span></button><button data-act="del" aria-label="Löschen"><span class="msr" aria-hidden="true">delete</span></button></span>` : ""}
+    </div>`;
+  }
+  function listHtml(list, kind){
+    if (!groupByAuthor) return list.map(b => listRowHtml(b, kind)).join("");
+    const groups = new Map();
+    for (const b of list){ const k = (b.author || "").trim(); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(b); }
+    const keys = [...groups.keys()];
+    const ordKey = k => authorKey(k) || "\uffff";          // "Ohne Autor" immer zuletzt
+    if (sortBy === "rating" || sortBy === "stars"){
+      const gAvg = k => { const rated = groups.get(k).filter(hasRating); return rated.length ? rated.reduce((s,b) => s + ratingSum(b.rating), 0) / rated.length : null; };
+      const dir = sortDir === "asc" ? 1 : -1;
+      keys.sort((x, y) => { const ax = gAvg(x), ay = gAvg(y);
+        if (ax == null && ay == null) return coll.compare(ordKey(x), ordKey(y));
+        if (ax == null) return 1;
+        if (ay == null) return -1;
+        return dir * (ax - ay) || coll.compare(ordKey(x), ordKey(y)); });
+    } else {
+      keys.sort((x, y) => coll.compare(ordKey(x), ordKey(y)));
+    }
+    return keys.map(k => {
+      const g = groups.get(k), rated = g.filter(hasRating);
+      const avg = rated.length ? rated.reduce((s,b) => s + ratingSum(b.rating), 0) / rated.length : null;
+      const total = g.reduce((s,b) => s + ratingSum(b.rating), 0);
+      const tagIds = [...new Set(g.flatMap(bookTags))];
+      const head = `<div class="lhead"><b>${esc(k || "Ohne Autor")}</b>`
+        + `<span class="ls">Ø ${avg == null ? "–" : fmtNum(avg)} ★ · Σ ${fmtNum(total)} · ${g.length === 1 ? "1 Buch" : g.length + " Bücher"}</span>`
+        + `<span class="ldots">${tagIds.map(id => tagDot(tagById(id))).join("")}</span></div>`;
+      return head + g.map(b => listRowHtml(b, kind)).join("");
+    }).join("");
+  }
+
   function renderLib(){
     for (const id of [...selected]) if (!books.some(b => b.id === id)) selected.delete(id);
     const lib = active(), arch = archived(), rd = readBooks(), pc = poolBooks().length;
@@ -903,17 +977,24 @@
     const shown = sortBooks(qf(list));
     const filtered = !!(query || poolTags.length);
     const emptyMsg = filtered ? null : libTab === "read" ? "Noch keine gelesenen Bücher. Markiere nach dem Ziehen „Gelesen“."
-      : libTab === "arch" ? "Das Archiv ist leer."
+      : libTab === "arch" ? "Explore ist leer."
       : (books.length ? (lib.length ? "Keine Bücher im Pool." : "Keine ungelesenen Bücher.") : "");
     let emptyHtml = emptyMsg ? `<div class="gridempty">${esc(emptyMsg)}</div>` : "";
     if (filtered && !shown.length && list.length){
-      const names = {pool: "Pool", read: "Gelesen", arch: "Archiv"};
+      const names = {pool: "Pool", read: "Gelesen", arch: "Explore"};
       const other = Object.keys(counts).filter(k => k !== libTab && counts[k]);
       const what = [query ? `für <b>„${esc(query)}“</b>` : "", poolTags.length ? `mit ${poolTags.length === 1 ? "diesem Tag" : "diesen Tags"}` : ""].filter(Boolean).join(" ");
       emptyHtml = `<div class="gridempty">Keine Bücher ${what} in „${names[libTab]}“.`
         + (other.length ? `<br>Treffer in ${other.map(k => `<button data-goto="${k}">${names[k]} (${counts[k]})</button>`).join(" · ")}` : "") + `</div>`;
     }
-    $("#grid").innerHTML = shown.length ? shown.map(b => tileHtml(b, libTab)).join("") : emptyHtml;
+    const grid = $("#grid");
+    grid.classList.toggle("list", listView);
+    const vb = $("#viewBtn");
+    vb.querySelector(".msr").textContent = listView ? "grid_view" : "view_agenda";
+    vb.querySelector(".fb").textContent = listView ? "▦" : "≡";
+    vb.setAttribute("aria-label", listView ? "Kachelansicht" : "Listenansicht");
+    vb.setAttribute("aria-pressed", listView);
+    grid.innerHTML = shown.length ? (listView ? listHtml(shown, libTab) : shown.map(b => tileHtml(b, libTab)).join("")) : emptyHtml;
     renderSortbar(); renderSelbar();
     const unchecked = books.filter(b => !b.checked).length;
     $("#checkAll").hidden = !(canWrite && sample && unchecked && !checking);
@@ -1206,7 +1287,7 @@ Beispiel: {"isCover": false, "title": "Der Process", "author": "Franz Kafka"}`;
     if (lpFired){ lpFired = false; e.preventDefault(); return; }
     if (selMode){ const t = e.target.closest(".tile"); if (t) toggleSel(t.dataset.id); return; }
     const el = e.target.closest("[data-act]"); if (!el) return;
-    const id = el.closest(".tile").dataset.id;
+    const id = el.closest(".tile,.lrow").dataset.id;
     const b = books.find(x => x.id === id); if (!b) return;
     const act = el.dataset.act;
     if (act === "show"){ currentId = id; pendingDecision = true; setStatus(""); renderStage(true); window.scrollTo({top:0, behavior:"smooth"}); }
@@ -1806,11 +1887,11 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
   const MOVE_META = {
     pool: { label: "Pool", icon: "undo", aria: "Zurück in den Pool", verb: "Verschiebe", done: "wieder im Pool" },
     read: { label: "Gelesen", icon: "auto_stories", aria: "Als gelesen markieren", verb: "Markiere", done: "als gelesen markiert" },
-    arch: { label: "Archiv", icon: "archive", aria: "Archivieren", verb: "Archiviere", done: "archiviert" },
+    arch: { label: "Explore", icon: "archive", aria: "Archivieren", verb: "Archiviere", done: "archiviert" },
   };
   let selMode = false, lpFired = false;
   const selected = new Set();
-  const shownIds = () => [...document.querySelectorAll("#grid .tile")].map(t => t.dataset.id);
+  const shownIds = () => [...document.querySelectorAll("#grid .tile, #grid .lrow")].map(t => t.dataset.id);
   function renderSelbar(){
     $("#selStart").hidden = !canWrite || selMode || !books.length;
     $("#selbar").hidden = !selMode;
@@ -1836,7 +1917,7 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
   }
   function toggleSel(id){
     selected.has(id) ? selected.delete(id) : selected.add(id);
-    const t = document.querySelector(`.tile[data-id="${CSS.escape(id)}"]`);
+    const t = document.querySelector(`.tile[data-id="${CSS.escape(id)}"], .lrow[data-id="${CSS.escape(id)}"]`);
     if (t){ t.classList.toggle("picked", selected.has(id)); t.setAttribute("aria-checked", selected.has(id)); }
     renderSelbar();
   }
@@ -1850,14 +1931,14 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
   });
   document.addEventListener("keydown", e => {
     if (e.key === "Escape" && selMode && !document.querySelector(".marker.open, .modal.open")) setSelMode(false);
-    if ((e.key === " " || e.key === "Enter") && selMode && e.target.classList && e.target.classList.contains("tile")){ e.preventDefault(); e.stopPropagation(); toggleSel(e.target.dataset.id); }
+    if ((e.key === " " || e.key === "Enter") && selMode && e.target.classList && (e.target.classList.contains("tile") || e.target.classList.contains("lrow"))){ e.preventDefault(); e.stopPropagation(); toggleSel(e.target.dataset.id); }
   }, true);
 
   // long press on a cover starts selection
   let lpTimer = null, lpStart = null;
   function lpDown(e){
     if (!canWrite || selMode) return;
-    const t = e.target.closest(".tile"); if (!t || e.target.closest("button")) return;
+    const t = e.target.closest(".tile,.lrow"); if (!t || e.target.closest("button")) return;
     lpStart = {x: e.clientX, y: e.clientY};
     lpTimer = setTimeout(() => { lpFired = true; setSelMode(true, t.dataset.id); try { navigator.vibrate && navigator.vibrate(15); } catch(_){} }, 500);
   }
@@ -1962,11 +2043,18 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
   let sortBy = "date", sortDir = "desc", onlyPool = false;
   try {
     const v = JSON.parse(localStorage.getItem("tbr-sort") || "{}");
-    if (["date","title","author","rating"].includes(v.by)) sortBy = v.by;
+    if (["date","title","author","rating","stars","tags"].includes(v.by)) sortBy = v.by;
     if (["asc","desc"].includes(v.dir)) sortDir = v.dir;
     onlyPool = !!v.onlyPool;
   } catch(_){}
   const saveSort = () => { try { localStorage.setItem("tbr-sort", JSON.stringify({by: sortBy, dir: sortDir, onlyPool})); } catch(_){} };
+  // Listenansicht + Gruppierung
+  let listView = false, groupByAuthor = false;
+  try { const v = JSON.parse(localStorage.getItem("tbr-view") || "{}"); listView = !!v.list; groupByAuthor = !!v.group; } catch(_){}
+  const saveView = () => { try { localStorage.setItem("tbr-view", JSON.stringify({list: listView, group: groupByAuthor})); } catch(_){} };
+  const ratedN = b => hasRating(b) ? RKEYS.filter(k => rVal(b.rating[k]) > 0).length : 0;
+  const avgStars = b => ratedN(b) ? ratingSum(b.rating) / ratedN(b) : 0;   // Sterne-Schnitt pro bewertetem Kriterium
+  const tagSortKey = b => { const t = tagById(bookTags(b)[0]); return t ? t.name : ""; };
   const coll = new Intl.Collator("de", { sensitivity: "base", numeric: true });
   // ignore leading articles: "Der Process" sorts under P
   const titleKey = t => String(t || "").trim().replace(/^(der|die|das|ein|eine|einen|the|a|an|le|la|les|el)\s+/i, "");
@@ -1986,6 +2074,16 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
         if (rx !== ry) return rx ? -1 : 1;           // unrated always last
         return dir * (ratingSum(x.rating) - ratingSum(y.rating)) || coll.compare(titleKey(x.title), titleKey(y.title));
       }
+      if (sortBy === "stars"){
+        const rx = hasRating(x), ry = hasRating(y);
+        if (rx !== ry) return rx ? -1 : 1;
+        return dir * (avgStars(x) - avgStars(y)) || dir * (ratingSum(x.rating) - ratingSum(y.rating)) || coll.compare(titleKey(x.title), titleKey(y.title));
+      }
+      if (sortBy === "tags"){
+        const tx = tagSortKey(x), ty = tagSortKey(y);
+        if (!tx !== !ty) return tx ? -1 : 1;         // books without tags always last
+        return dir * coll.compare(tx, ty) || coll.compare(titleKey(x.title), titleKey(y.title));
+      }
       if (sortBy === "title") return dir * coll.compare(titleKey(x.title), titleKey(y.title)) || (y.addedAt || 0) - (x.addedAt || 0);
       if (sortBy === "author"){
         const ax = authorKey(x.author), ay = authorKey(y.author);
@@ -1998,9 +2096,10 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
   function renderSortbar(){
     document.querySelectorAll("#sortbar [data-sort]").forEach(b => { const on = b.dataset.sort === sortBy; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
     $("#sortDir").textContent = sortBy === "date" ? (sortDir === "desc" ? "↓ Neueste zuerst" : "↑ Älteste zuerst")
-      : sortBy === "rating" ? (sortDir === "desc" ? "↓ Beste zuerst" : "↑ Schwächste zuerst")
+      : (sortBy === "rating" || sortBy === "stars") ? (sortDir === "desc" ? "↓ Beste zuerst" : "↑ Schwächste zuerst")
       : (sortDir === "asc" ? "↓ A–Z" : "↑ Z–A");
     const op = $("#onlyPool"); op.classList.toggle("on", onlyPool); op.setAttribute("aria-pressed", onlyPool);
+    const gb = $("#groupByBtn"); gb.hidden = !listView; gb.classList.toggle("on", groupByAuthor); gb.setAttribute("aria-pressed", groupByAuthor);
     op.textContent = "Nur gefilterten Pool";
     op.hidden = true;   // tag filter now always hides non-matching books in every tab
   }
@@ -2008,12 +2107,14 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
     const s = e.target.closest("[data-sort]");
     if (s){
       if (s.dataset.sort === sortBy) sortDir = sortDir === "asc" ? "desc" : "asc";
-      else { sortBy = s.dataset.sort; sortDir = (sortBy === "date" || sortBy === "rating") ? "desc" : "asc"; }
+      else { sortBy = s.dataset.sort; sortDir = (sortBy === "date" || sortBy === "rating" || sortBy === "stars") ? "desc" : "asc"; }
     } else if (e.target.closest("#sortDir")) sortDir = sortDir === "asc" ? "desc" : "asc";
     else if (e.target.closest("#onlyPool")) onlyPool = !onlyPool;
+    else if (e.target.closest("#groupByBtn")) { groupByAuthor = !groupByAuthor; saveView(); }
     else return;
     saveSort(); renderLib();
   });
+  $("#viewBtn").addEventListener("click", () => { listView = !listView; saveView(); renderLib(); });
 
   // ---------- Tags: filter chips, manager, editor picker ----------
   function renderFilters(){
