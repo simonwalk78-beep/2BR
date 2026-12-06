@@ -206,6 +206,14 @@
   details .group{margin-top:12px}
 
   /* Paste field */
+  /* KI-Coversuche */
+  .mkai{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px;margin-top:12px}
+  .mkai .cap2{grid-column:1/-1;font-size:13.5px;color:var(--on-surface-variant);text-align:center;padding:2px 0}
+  .mkai .cap2 b{color:var(--on-surface)}
+  .mkai button{position:relative;border:0;background:transparent;padding:0;cursor:pointer;border-radius:4px 12px 12px 4px}
+  .mkai button:active{transform:scale(.96)}
+  .mkai img{width:100%;aspect-ratio:2/3;object-fit:cover;display:block;border-radius:4px 12px 12px 4px;box-shadow:var(--e1);background:var(--surface-container-high)}
+  .mkai .src{position:absolute;left:0;right:0;bottom:0;font-size:10px;line-height:1.4;padding:3px 6px;background:rgba(0,0,0,.55);color:#fff;border-radius:0 0 12px 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
   .paste{display:block;width:100%;min-height:56px;font-size:16px;line-height:1.35;font-family:inherit;border-radius:16px;padding:16px;margin-top:12px;
     color:var(--on-surface);background:transparent;border:1.5px dashed var(--outline);cursor:text;outline:none;caret-color:var(--primary);
     text-align:center;-webkit-user-select:text;user-select:text;overflow:hidden;max-height:120px}
@@ -641,10 +649,12 @@
       <div class="mk-links">
         <span class="cap">Anderes Cover</span>
         <div class="row">
+          <a class="pill tint" id="mkAI" href="#" hidden><span class="msr" aria-hidden="true">travel_explore</span>KI-Coversuche</a>
           <a class="pill tint" id="mkOL" href="#" target="_blank" rel="noopener">Open Library ↗</a>
           <a class="pill tint" id="mkG" href="#" target="_blank" rel="noopener">Google Bilder ↗</a>
           <label class="pill"><span class="msr" aria-hidden="true">add_photo_alternate</span>Hochladen<input type="file" id="mkFile" accept="image/*"></label>
         </div>
+        <div class="mkai" id="mkAIres" hidden></div>
         <div class="paste" id="mkPaste" contenteditable="true" aria-label="Einfügen" spellcheck="false" autocorrect="off" data-ph="Kopiertes Bild hier einfügen (tippen, lange drücken)"></div>
       </div>
       <div class="mk-row mk-extra" id="mkEditRow" hidden>
@@ -1327,6 +1337,7 @@ Beispiel: {"isCover": false, "title": "Der Process", "author": "Franz Kafka"}`;
     mk.rating = Object.assign({}, b.rating || {}); renderRate();
     $("#mkEditRow").hidden = true;
     $("#mkBack").textContent = "Neu markieren"; $("#mkBack").hidden = false; $("#mkTitleOnly").hidden = false;
+    setAiAvailable();
     $("#mkImg").src = b.photoAssetId ? photoSrc(b) : srcOf(b);
     $("#mkSel").hidden = true; $("#mkGo").disabled = true;
     $("#mkStep1").hidden = false; $("#mkStep2").hidden = true;
@@ -1335,6 +1346,7 @@ Beispiel: {"isCover": false, "title": "Der Process", "author": "Franz Kafka"}`;
   }
   function closeMarker(){
     if (mk.ctl) mk.ctl.abort();
+    if (mk.aiCtl) mk.aiCtl.abort();
     $("#marker").classList.remove("open");
   }
   $("#markBtn").addEventListener("click", () => openEditor(books.find(x => x.id === currentId)));
@@ -1355,6 +1367,7 @@ Beispiel: {"isCover": false, "title": "Der Process", "author": "Franz Kafka"}`;
     $("#mkRead").textContent = isRead(b) ? "Zurück in den Pool" : "Gelesen";
     mk.rating = Object.assign({}, b.rating || {}); renderRate();
     $("#mkEditRow").hidden = false; $("#mkTitleOnly").hidden = true;
+    setAiAvailable();
     $("#mkHead").textContent = "Buch bearbeiten";
     $("#mkStep1").hidden = true; $("#mkStep2").hidden = false;
     $("#marker").classList.add("open");
@@ -1483,6 +1496,63 @@ Beispiel: {"isCover": false, "title": "Der Process", "author": "Franz Kafka"}`;
     $("#mkG").href = "https://www.google.com/search?tbm=isch&q=" + encodeURIComponent((q || "Buch") + " Buchcover");
   }
   ["mkTitle","mkAuthor","mkIsbn"].forEach(id => $("#" + id).addEventListener("input", updateLinks));
+
+  // ---------- KI-Coversuche (Gemini mit Google-Search-Grounding) ----------
+  const AI_COVER_PROMPT = (t, a, i) => `Suche im Internet nach dem Frontcover (Vorderseite) des Buches${t ? ` „${t}“` : ""}${a ? ` von ${a}` : ""}${i ? ` (ISBN ${i})` : ""}.
+Bevorzuge zuerst deutschsprachige Quellen und die deutsche Ausgabe des Covers, z. B. Wikipedia/Wikimedia Commons, buchhandel.de, Verlagsseiten (dtv, Rowohlt, Carlsen, Loewe u. a.) oder deutsche Buchhändler. Falls es keine deutschen gibt, sind internationale Quellen in Ordnung.
+Gib bis zu 5 verschiedene direkte Bild-URLs zurück (jpg, png oder webp, möglichst hochauflösend, nur das Frontcover, keine Regal- oder Detailaufnahmen).
+Antworte nur mit JSON: {"covers": [{"url": "https://...", "source": "Name der Quelle"}]}`;
+  function setAiAvailable(){
+    $("#mkAI").hidden = !sample;
+    if (!sample){ $("#mkAIres").hidden = true; $("#mkAIres").innerHTML = ""; }
+  }
+  $("#mkAI").addEventListener("click", async e => {
+    e.preventDefault();
+    if (!sample){ toast("Die KI-Coversuche braucht den Gemini-Schlüssel – ist gerade nicht aktiv."); return; }
+    const t = $("#mkTitle").value.trim(), a = $("#mkAuthor").value.trim(), i = $("#mkIsbn").value.trim();
+    if (!t && !i){ toast("Bitte zuerst einen Titel eingeben."); return; }
+    const res = $("#mkAIres");
+    res.hidden = false;
+    res.innerHTML = `<span class="cap2">Die KI sucht im Internet …</span>`;
+    if (mk.aiCtl) mk.aiCtl.abort();
+    mk.aiCtl = new AbortController();
+    try {
+      const r = await sample.search(AI_COVER_PROMPT(t, a, i), { signal: mk.aiCtl.signal });
+      const covers = ((r && Array.isArray(r.covers)) ? r.covers : [])
+        .filter(c => c && /^https?:\/\//i.test(c.url || ""))
+        .filter((c, idx, arr) => arr.findIndex(x => x.url === c.url) === idx)
+        .slice(0, 5);
+      if (!covers.length){ res.innerHTML = `<span class="cap2">Keine Cover gefunden – probier es mit Open Library oder Google Bilder.</span>`; return; }
+      res.innerHTML = `<span class="cap2"><b>${covers.length}</b> ${covers.length === 1 ? "Vorschlag" : "Vorschläge"} – tippe ein Cover an, um es zu übernehmen:</span>`
+        + covers.map(c => `<button type="button" data-url="${esc(c.url)}"><img src="${esc(c.url)}" alt="Cover-Vorschlag" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('button').remove()"><span class="src">${esc(c.source || "Quelle")}</span></button>`).join("");
+    } catch(err){
+      if (err && err.code === "cancelled"){ res.hidden = true; return; }
+      const why = err && err.detail ? " (" + esc(String(err.detail).slice(0, 80)) + ")" : "";
+      res.innerHTML = `<span class="cap2">Suche fehlgeschlagen${why} – probier es gleich nochmal oder nutze Open Library.</span>`;
+    } finally { mk.aiCtl = null; }
+  });
+  $("#mkAIres").addEventListener("click", async e => {
+    const b = e.target.closest("button[data-url]"); if (!b) return;
+    const url = b.dataset.url;
+    toast("Cover wird geladen …");
+    let blob = null;
+    try {
+      const r = await fetch(url, { mode: "cors", referrerPolicy: "no-referrer", signal: mk.aiCtl ? mk.aiCtl.signal : undefined });
+      if (r.ok){
+        const bl = await r.blob();
+        const ext = (url.split("?")[0].match(/\.(jpe?g|png|webp|gif)$/i) || [])[1];
+        if (bl.size && bl.type.startsWith("image/")) blob = bl;
+        else if (bl.size && ext) blob = bl.slice(0, bl.size, ext.toLowerCase() === "png" ? "image/png" : ext.toLowerCase() === "webp" ? "image/webp" : "image/jpeg");
+      }
+    } catch(_){}
+    if (!blob){
+      toast("Diese Quelle blockiert das direkte Übernehmen. Öffne das Bild, speichere es und nutze „Hochladen“.");
+      try { window.open(url, "_blank", "noopener"); } catch(_){}
+      return;
+    }
+    $("#mkAIres").hidden = true;
+    openWithCandidate(blob);
+  });
 
   const IDENT_PROMPT = `Das Bild ist ein Ausschnitt, auf dem jemand ein bestimmtes Buch markiert hat. Welches Buch ist es?
 Nutze sichtbaren Text (Titel, Untertitel, Autor, Verlag, ISBN) und die Gestaltung. Erfinde nichts: was du nicht sicher erkennst, ist null.
@@ -2730,7 +2800,49 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
         }
         throw lastErr;
       }
-      return { limits: async () => ({ images: true }), json };
+      // Suche mit Google-Search-Grounding (z. B. für Cover-Vorschläge aus dem Web)
+      async function search(prompt, opts){
+        const signal = opts && opts.signal;
+        const DELAYS = [2000, 5000, 10000];
+        let lastErr = { code: "network" };
+        for (const MODEL of MODELS){
+          for (let attempt = 0; attempt <= DELAYS.length; attempt++){
+            if (attempt){
+              try { await sleep(DELAYS[attempt - 1], signal); }
+              catch(_) { throw { code: "cancelled" }; }
+            }
+            let resp;
+            try {
+              resp = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent?key=" + encodeURIComponent(key), {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], tools: [{ google_search: {} }] }),
+                signal
+              });
+            } catch(e){
+              if (e && e.name === "AbortError") throw { code: "cancelled" };
+              throw { code: "network" };
+            }
+            if (resp.ok){
+              const j = await resp.json();
+              let text = "";
+              try { text = (j.candidates[0].content.parts || []).map(p => p.text || "").join(""); } catch(_) { throw { code: "no_response" }; }
+              const m = text.match(/\{[\s\S]*\}/);
+              try { return JSON.parse(m ? m[0] : text); } catch(_) { throw { code: "parse" }; }
+            }
+            let detail = "";
+            try { detail = (await resp.json()).error.message || ""; } catch(_) { try { detail = await resp.text(); } catch(__){} }
+            if (resp.status === 429 || resp.status === 503 || (resp.status >= 500 && /overload|busy/i.test(detail))){ lastErr = { code: "rate_limited", detail }; continue; }
+            if (resp.status === 401 || resp.status === 403) throw { code: "not_granted", detail };
+            if (resp.status === 400 && /api key/i.test(detail)) throw { code: "bad_key", detail };
+            const gone = resp.status === 404 || /not found|not supported|does not exist|decommissioned|shut down/i.test(detail);
+            if (gone){ lastErr = { code: "http_" + resp.status, detail }; break; }
+            throw { code: "http_" + resp.status, detail };
+          }
+        }
+        throw lastErr;
+      }
+      return { limits: async () => ({ images: true }), json, search };
     }
 
     async function toDataUrl(blob){
