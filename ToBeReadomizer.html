@@ -467,6 +467,11 @@
   .sortmenu button.on::before{content:"✓";position:absolute;left:12px}
   .smcap{font-size:12px;font-weight:600;color:var(--on-surface-variant);padding:6px 12px 4px}
   .smsep{height:1px;background:var(--outline-variant);margin:4px 6px}
+  #settingsMenu{min-width:250px}
+  #settingsMenu .smopt{display:flex;align-items:center;position:relative;border:0;background:transparent;color:var(--on-surface);font-family:inherit;font-size:15px;text-align:left;height:40px;padding:0 12px 0 34px;border-radius:10px;cursor:pointer;touch-action:manipulation}
+  #settingsMenu .smopt:active{background:var(--surface-container-highest)}
+  #settingsMenu .smopt input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+  #settingsMenu .msr{position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:20px;color:var(--on-surface-variant)}
 
   @media (max-width:600px){
     .hdr .hrow{flex-wrap:wrap;row-gap:6px}
@@ -526,7 +531,7 @@
       <label class="pill prominent"><span class="msr" aria-hidden="true">add_photo_alternate</span>Buchcover hinzufügen<input type="file" id="file" accept="image/*" multiple></label>
       <span class="note" id="aiNote">oder Bilder hierher ziehen. Die KI prüft jedes Bild, erkennt Titel und Autor und markiert Bilder ohne Cover.</span>
       <div class="paste" id="upPaste" contenteditable="true" aria-label="Bild aus Zwischenablage als neues Buch einfügen" spellcheck="false" autocorrect="off" data-ph="Neues Buch aus Zwischenablage einfügen"></div>
-      <div class="row" style="margin-top:10px"><button class="pill tint" id="checkAll" hidden><span class="msr" aria-hidden="true">image_search</span>Ungeprüfte Bilder prüfen</button><label class="pill tint" id="csvLabel" hidden><span class="msr" aria-hidden="true">upload_file</span>CSV / ZIP importieren<input type="file" id="csvFile" accept=".csv,.zip,text/csv,text/plain,application/zip,application/x-zip-compressed"></label><button class="pill tint" id="csvExportBtn" hidden><span class="msr" aria-hidden="true">table_view</span>Als CSV exportieren</button><button class="pill tint" id="exportDesk" hidden><span class="msr" aria-hidden="true">download</span>Für Desktop-App exportieren</button></div>
+      <div class="row" style="margin-top:10px"><button class="pill tint" id="checkAll" hidden><span class="msr" aria-hidden="true">image_search</span>Ungeprüfte Bilder prüfen</button></div>
       <div class="progress" id="progress"></div>
     </div>
     <div class="hdr" id="hdr">
@@ -542,6 +547,15 @@
         <button class="hbtn" id="viewBtn" aria-label="Listenansicht" aria-pressed="false"><span class="msr" aria-hidden="true">view_agenda</span><span class="fb" aria-hidden="true">≡</span></button>
         <button class="hbtn" id="selStart" hidden aria-label="Auswählen"><span class="msr" aria-hidden="true">checklist</span><span class="fb" aria-hidden="true">☑︎</span></button>
         <button class="hbtn add" id="addBtn" hidden aria-label="Buch hinzufügen"><span class="msr" aria-hidden="true">add</span><span class="fb" aria-hidden="true">+</span></button>
+        <button class="hbtn" id="settingsBtn" aria-label="Einstellungen" aria-haspopup="true" aria-expanded="false"><span class="msr" aria-hidden="true">settings</span><span class="fb" aria-hidden="true">⚙</span></button>
+        <div class="sortmenu" id="settingsMenu" hidden role="menu" aria-label="Einstellungen">
+          <span class="smcap">Daten</span>
+          <label class="smopt" id="csvLabel" hidden><span class="msr" aria-hidden="true">upload_file</span>CSV / ZIP importieren<input type="file" id="csvFile" accept=".csv,.zip,text/csv,text/plain,application/zip,application/x-zip-compressed"></label>
+          <button id="csvExportBtn" hidden role="menuitem"><span class="msr" aria-hidden="true">table_view</span>Als CSV exportieren</button>
+          <button id="exportDesk" hidden role="menuitem"><span class="msr" aria-hidden="true">download</span>Für Desktop-App exportieren</button>
+          <div class="smsep"></div>
+          <button id="logoutBtn" hidden role="menuitem"><span class="msr" aria-hidden="true">logout</span>Abmelden</button>
+        </div>
         <div class="sortmenu" id="sortbar" hidden role="menu" aria-label="Sortieren">
           <span class="smcap">Sortieren nach</span>
           <button data-sort="date" role="menuitemradio">Datum</button>
@@ -2403,21 +2417,37 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
 
   // ---------- Sticky header: add sheet, sort menu ----------
   $("#addBody").appendChild($("#drop"));          // the add area lives in its own sheet
-  function openAdd(){ closeSortMenu(); $("#addSheet").classList.add("open"); }
+  function openAdd(){ closeSortMenu(); closeSettingsMenu(); $("#addSheet").classList.add("open"); }
   function closeAdd(){ $("#addSheet").classList.remove("open"); }
   $("#addBtn").addEventListener("click", openAdd);
   $("#addClose").addEventListener("click", closeAdd);
   $("#addSheet").addEventListener("click", e => { if (e.target.id === "addSheet") closeAdd(); });
   function closeSortMenu(){ $("#sortbar").hidden = true; $("#sortBtn").setAttribute("aria-expanded", "false"); $("#sortBtn").classList.remove("on"); }
+  function closeSettingsMenu(){ $("#settingsMenu").hidden = true; $("#settingsBtn").setAttribute("aria-expanded", "false"); $("#settingsBtn").classList.remove("on"); }
   $("#sortBtn").addEventListener("click", e => {
     e.stopPropagation();
     if (!$("#sortbar").hidden){ closeSortMenu(); return; }
+    closeSettingsMenu();
     $("#sortbar").hidden = false; $("#sortBtn").setAttribute("aria-expanded", "true"); $("#sortBtn").classList.add("on");
   });
   document.addEventListener("click", e => { if (!$("#sortbar").hidden && !e.target.closest("#sortbar, #sortBtn")) closeSortMenu(); });
+  $("#settingsBtn").addEventListener("click", e => {
+    e.stopPropagation();
+    if (!$("#settingsMenu").hidden){ closeSettingsMenu(); return; }
+    closeSortMenu();
+    $("#settingsMenu").hidden = false; $("#settingsBtn").setAttribute("aria-expanded", "true"); $("#settingsBtn").classList.add("on");
+  });
+  document.addEventListener("click", e => { if (!$("#settingsMenu").hidden && !e.target.closest("#settingsMenu, #settingsBtn")) closeSettingsMenu(); });
+  $("#logoutBtn").addEventListener("click", async () => {
+    closeSettingsMenu();
+    try { const a = await claude.use("auth"); if (a && a.signOut) await a.signOut(); } catch(_){}
+    try { localStorage.removeItem("tbr-aikey"); } catch(_){}
+    location.reload();
+  });
   document.addEventListener("keydown", e => {
     if (e.key !== "Escape") return;
     if (!$("#sortbar").hidden) closeSortMenu();
+    else if (!$("#settingsMenu").hidden) closeSettingsMenu();
     else if ($("#addSheet").classList.contains("open")) closeAdd();
   });
   // when the header is stuck and the list changes, jump back to the start of the list
@@ -2458,6 +2488,7 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
   async function exportDesktop(){
     if (!downloads) return;
     const btn = $("#exportDesk"), prog = $("#progress"); btn.disabled = true;
+    toast("ZIP wird gepackt – das kann einen Moment dauern …");
     try {
       const enc = new TextEncoder(), entries = [];
       const addBytes = (name, u8) => entries.push({ name, data: u8, crc: crc32(u8), size: u8.length });
@@ -2614,6 +2645,7 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
     $("#addBtn").hidden = !canWrite;
     $("#csvLabel").hidden = !canWrite;
     if (canWrite) claude.use("downloads").then(d => { downloads = d; $("#exportDesk").hidden = !d; $("#csvExportBtn").hidden = !d; }).catch(() => {});
+    $("#logoutBtn").hidden = false;   // angemeldet, wenn die Bibliothek geladen ist
     $("#libnote").textContent = "";
 
     // pool selection: shared setting for editors, local for viewers
@@ -2725,19 +2757,6 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
       } catch(e){
         return { key: "", state: "error", detail: (e && e.code) || (e && e.message) || "unbekannt" };
       }
-    }
-
-    function addLogout(){
-      if (document.getElementById("tbrLogout")) return;
-      const b = document.createElement("button"); b.id = "tbrLogout"; b.type = "button";
-      b.textContent = "Abmelden";
-      b.style.cssText = "position:fixed;left:14px;bottom:14px;z-index:8998;border:none;border-radius:999px;padding:7px 14px;font-size:.82rem;font-weight:600;font-family:system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.3);background:rgba(30,41,59,.85);color:#e2e8f0;";
-      b.addEventListener("click", async () => {
-        try { await signOut(auth); } catch(_) {}
-        try { localStorage.removeItem("tbr-aikey"); } catch(_) {}
-        location.reload();
-      });
-      document.body.appendChild(b);
     }
 
     async function validateKey(k){
@@ -2930,6 +2949,7 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
             async delete(_id){}
           };
           if (name === "user") return { async can(perm){ return perm === "data.write" ? mayWrite : false; } };
+          if (name === "auth") return { async signOut(){ try { await signOut(auth); } catch(_) {} } };
           if (name === "downloads") return { async save(o){ saveFile(o.filename, o.data); } };
           if (name === "sample") { const k = aiKey(); return k ? geminiSample(k) : null; }
           return null;
@@ -2984,7 +3004,6 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
           aiPill(res.state, res.detail);
         }
         if (ov) ov.remove();
-        addLogout();
         const hadClaude = !!window.claude;
         if (!window.claude) window.claude = buildClaude(user);
         onSnapshot(doc(fdb, "settings", "ai"), s => {
