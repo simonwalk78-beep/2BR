@@ -1048,6 +1048,7 @@ Beispiel: {"isCover": false, "title": "Der Process", "author": "Franz Kafka"}`;
       const c = e && e.code;
       if (["not_granted","sampling_disabled","not_declared","capability_disabled","capability_removed","images_unavailable"].includes(c)){ sample = null; renderLib(); toast("KI-Erkennung deaktiviert: " + c); return false; }
       if (c === "bad_key"){ sample = null; renderLib(); toast("Der Gemini-Schlüssel ist ungültig – bitte in der Firebase Console unter settings/ai ein gültiges Feld key hinterlegen." + (e && e.detail ? " (" + e.detail + ")" : "")); return false; }
+      if (c === "quota"){ toast("Das kostenlose Gemini-Kontingent ist aufgebraucht – heute wird die KI pausieren. Ab morgen ist sie wieder kostenlos dabei; wer mehr braucht, aktiviert in Google AI Studio die Abrechnung."); return false; }
       if (c === "rate_limited"){ toast("Gerade zu viele Anfragen – versuch es später nochmal."); return false; }
       toast("Erkennung fehlgeschlagen: " + (c || (e && e.message) || "unbekannt") + (e && e.detail ? " – " + e.detail : ""));
       return true; // skip this one, keep going
@@ -1503,33 +1504,71 @@ Bevorzuge zuerst deutschsprachige Quellen und die deutsche Ausgabe des Covers, z
 Gib bis zu 5 verschiedene direkte Bild-URLs zurück (jpg, png oder webp, möglichst hochauflösend, nur das Frontcover, keine Regal- oder Detailaufnahmen).
 Antworte nur mit JSON: {"covers": [{"url": "https://...", "source": "Name der Quelle"}]}`;
   function setAiAvailable(){
-    $("#mkAI").hidden = !sample;
-    if (!sample){ $("#mkAIres").hidden = true; $("#mkAIres").innerHTML = ""; }
+    $("#mkAI").hidden = false;   // immer verfügbar: mit KI-Schlüssel Websuche, sonst direkt über Wikipedia/Google Books/Open Library
+  }
+  // Schlüsselfreie Websuche als Rückfallebene (CORS-freundlich), deutschsprachige Quellen zuerst
+  async function webCoverSearch(t, a, i, signal){
+    const q = [t, a].filter(Boolean).join(" ") || i;
+    const out = [];
+    const push = (url, source) => { if (url && /^https?:\/\//i.test(url) && !out.some(x => x.url === url)) out.push({ url, source }); };
+    const jobs = [
+      // 1) Deutsche Wikipedia (Buchartikel mit Coverbild)
+      fetch("https://de.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrsearch=" + encodeURIComponent(q) + "&gsrlimit=4&prop=pageimages&piprop=thumbnail&pithumbsize=800", { signal })
+        .then(r => r.json())
+        .then(wj => { Object.values((wj.query && wj.query.pages) || {}).forEach(p => { if (p.thumbnail && p.thumbnail.source) push(p.thumbnail.source, "Wikipedia"); }); })
+        .catch(() => {}),
+      // 2) Google Books im deutschen Markt
+      fetch("https://www.googleapis.com/books/v1/volumes?q=" + encodeURIComponent(q) + "&country=DE&maxResults=6", { signal })
+        .then(r => r.json())
+        .then(gj => { (gj.items || []).forEach(it => {
+            const il = it.volumeInfo && it.volumeInfo.imageLinks;
+            let u = il && (il.thumbnail || il.smallThumbnail);
+            if (u){ u = u.replace(/^http:/, "https:").replace(/&edge=curl/, "").replace(/zoom=1/, "zoom=2"); push(u, "Google Books"); }
+          }); })
+        .catch(() => {}),
+      // 3) Open Library (englischsprachig, als Ergänzung)
+      fetch("https://openlibrary.org/search.json?q=" + encodeURIComponent(q) + "&limit=4&fields=cover_i", { signal })
+        .then(r => r.json())
+        .then(oj => { (oj.docs || []).forEach(d => { if (d.cover_i) push("https://covers.openlibrary.org/b/id/" + d.cover_i + "-L.jpg", "Open Library"); }); })
+        .catch(() => {})
+    ];
+    await Promise.all(jobs);
+    return out.slice(0, 5);
   }
   $("#mkAI").addEventListener("click", async e => {
     e.preventDefault();
-    if (!sample){ toast("Die KI-Coversuche braucht den Gemini-Schlüssel – ist gerade nicht aktiv."); return; }
     const t = $("#mkTitle").value.trim(), a = $("#mkAuthor").value.trim(), i = $("#mkIsbn").value.trim();
     if (!t && !i){ toast("Bitte zuerst einen Titel eingeben."); return; }
     const res = $("#mkAIres");
     res.hidden = false;
-    res.innerHTML = `<span class="cap2">Die KI sucht im Internet …</span>`;
+    res.innerHTML = `<span class="cap2">${sample ? "Die KI sucht im Internet …" : "Suche Cover im Web (Wikipedia · Google Books · Open Library) …"}</span>`;
     if (mk.aiCtl) mk.aiCtl.abort();
     mk.aiCtl = new AbortController();
-    try {
-      const r = await sample.search(AI_COVER_PROMPT(t, a, i), { signal: mk.aiCtl.signal });
-      const covers = ((r && Array.isArray(r.covers)) ? r.covers : [])
-        .filter(c => c && /^https?:\/\//i.test(c.url || ""))
-        .filter((c, idx, arr) => arr.findIndex(x => x.url === c.url) === idx)
-        .slice(0, 5);
-      if (!covers.length){ res.innerHTML = `<span class="cap2">Keine Cover gefunden – probier es mit Open Library oder Google Bilder.</span>`; return; }
-      res.innerHTML = `<span class="cap2"><b>${covers.length}</b> ${covers.length === 1 ? "Vorschlag" : "Vorschläge"} – tippe ein Cover an, um es zu übernehmen:</span>`
-        + covers.map(c => `<button type="button" data-url="${esc(c.url)}"><img src="${esc(c.url)}" alt="Cover-Vorschlag" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('button').remove()"><span class="src">${esc(c.source || "Quelle")}</span></button>`).join("");
-    } catch(err){
-      if (err && err.code === "cancelled"){ res.hidden = true; return; }
-      const why = err && err.detail ? " (" + esc(String(err.detail).slice(0, 80)) + ")" : "";
-      res.innerHTML = `<span class="cap2">Suche fehlgeschlagen${why} – probier es gleich nochmal oder nutze Open Library.</span>`;
-    } finally { mk.aiCtl = null; }
+    let covers = [], fromKi = false, quotaHit = false;
+    if (sample){
+      try {
+        const r = await sample.search(AI_COVER_PROMPT(t, a, i), { signal: mk.aiCtl.signal });
+        covers = ((r && Array.isArray(r.covers)) ? r.covers : [])
+          .filter(c => c && /^https?:\/\//i.test(c.url || ""))
+          .filter((c, idx, arr) => arr.findIndex(x => x.url === c.url) === idx)
+          .slice(0, 5);
+        fromKi = covers.length > 0;
+      } catch(err){
+        if (err && err.code === "cancelled"){ res.hidden = true; return; }
+        quotaHit = err && err.code === "quota";
+      }
+    }
+    if (!covers.length){
+      res.innerHTML = `<span class="cap2">${quotaHit ? "Die KI-Websuche ist gerade nicht verfügbar (Kontingent) – suche direkt im Web …" : fromKi ? "Die KI fand nichts – suche direkt im Web …" : "Suche direkt im Web …"}</span>`;
+      try { covers = await webCoverSearch(t, a, i, mk.aiCtl.signal); } catch(_){ covers = []; }
+    }
+    if (!covers.length){
+      res.innerHTML = `<span class="cap2">${quotaHit ? "Nichts gefunden und die KI-Websuche ist durch das Gemini-Kontingent blockiert. " : "Keine Cover gefunden. "}Probier Open Library oder Google Bilder direkt.</span>`;
+      return;
+    }
+    res.innerHTML = `<span class="cap2"><b>${covers.length}</b> ${covers.length === 1 ? "Vorschlag" : "Vorschläge"}${fromKi ? "" : " (Wikipedia · Google Books · Open Library)"} – tippe ein Cover an, um es zu übernehmen:</span>`
+      + covers.map(c => `<button type="button" data-url="${esc(c.url)}"><img src="${esc(c.url)}" alt="Cover-Vorschlag" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('button').remove()"><span class="src">${esc(c.source || "Quelle")}</span></button>`).join("");
+    mk.aiCtl = null;
   });
   $("#mkAIres").addEventListener("click", async e => {
     const b = e.target.closest("button[data-url]"); if (!b) return;
@@ -1589,7 +1628,9 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
     } catch(e){
       if (e && e.code === "cancelled") return;
       if (e && ["not_granted","sampling_disabled","images_unavailable"].includes(e.code)) sample = null;
-      $("#mkMsg").textContent = "Erkennung nicht möglich – gib den Titel bitte selbst ein.";
+      $("#mkMsg").textContent = e && e.code === "quota"
+        ? "Das kostenlose Gemini-Kontingent ist für heute aufgebraucht – gib Titel und Autor bitte selbst ein."
+        : "Erkennung nicht möglich – gib den Titel bitte selbst ein.";
     } finally { mk.ctl = null; }
   }
   $("#mkGo").addEventListener("click", () => goStep2(mk.sel));
@@ -2790,6 +2831,7 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
             }
             let detail = "";
             try { detail = (await resp.json()).error.message || ""; } catch(_) { try { detail = await resp.text(); } catch(__){} }
+            if (/exceeded your current quota|check your plan and billing/i.test(detail)) throw { code: "quota", detail };   // Tages-/Planlimit: Neuversuchen hilft nicht
             if (resp.status === 429 || resp.status === 503 || (resp.status >= 500 && /overload|busy/i.test(detail))){ lastErr = { code: "rate_limited", detail }; continue; }
             if (resp.status === 401 || resp.status === 403) throw { code: "not_granted", detail };
             if (resp.status === 400 && /api key/i.test(detail)) throw { code: "bad_key", detail };
@@ -2832,6 +2874,7 @@ Beispiel: {"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": null, "i
             }
             let detail = "";
             try { detail = (await resp.json()).error.message || ""; } catch(_) { try { detail = await resp.text(); } catch(__){} }
+            if (/exceeded your current quota|check your plan and billing/i.test(detail)) throw { code: "quota", detail };   // Tages-/Planlimit: Neuversuchen hilft nicht
             if (resp.status === 429 || resp.status === 503 || (resp.status >= 500 && /overload|busy/i.test(detail))){ lastErr = { code: "rate_limited", detail }; continue; }
             if (resp.status === 401 || resp.status === 403) throw { code: "not_granted", detail };
             if (resp.status === 400 && /api key/i.test(detail)) throw { code: "bad_key", detail };
