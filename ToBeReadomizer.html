@@ -787,7 +787,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.29.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.30.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -879,6 +879,23 @@
   const isArch = b => !!b.archived && !b.read;
   const active = () => books.filter(b => !isRead(b) && !isArch(b));      // the pool tab
   const readBooks = () => books.filter(isRead);
+  const dicePool = () => viewer ? readBooks() : poolBooks();   // im Lesemodus wird unter den gelesenen Büchern gewürfelt
+  // Lesemodus: Bücher kommen aus der öffentlichen Spiegel-Sammlung „library-public“ –
+  // sie enthält nur Titel, Autor, Gesamtwert (Zahl), Tag-Namen/-Farbe und Cover. Keine Kategorien, keine Notizen.
+  function viewerBook(d){
+    const x = d.data() || {};
+    const b = { id: d.id, title: x.title || "", author: x.author || "", addedAt: x.addedAt || 0, read: true, checked: true };
+    b.stars = typeof x.stars === "number" ? x.stars : null;
+    b.url = typeof x.cover === "string" ? x.cover : "";
+    b.assetId = "";
+    b.tags = [];
+    (Array.isArray(x.tags) ? x.tags : []).forEach((t, i) => {
+      const tag = { id: d.id + "_" + i, name: (t && t.n) || "", hue: Number(t && t.h) || 262 };
+      if (!tags.some(z => z.id === tag.id)) tags.push(tag);
+      b.tags.push(tag.id);
+    });
+    return b;
+  }
   let libTab = "pool";
   try { const t = localStorage.getItem("tbr-tab"); if (["pool","read","arch"].includes(t)) libTab = t; } catch(_){}
   // ---- Rating: 5 stars = Flow, Stil, Setting, Story, Herz; each 0 / 0.5 / 1 ----
@@ -886,10 +903,10 @@
   const RLABEL = {flow:"Flow", stil:"Stil", setting:"Setting", story:"Story", herz:"Herz"};
   const rVal = v => (v === 1 || v === 0.5) ? v : 0;
   const ratingSum = r => r ? RKEYS.reduce((s, k) => s + rVal(r[k]), 0) : 0;
-  const hasRating = b => b && b.rating && typeof b.rating === "object" && RKEYS.some(k => rVal(b.rating[k]) > 0);
+  const hasRating = b => viewer ? (b && typeof b.stars === "number") : (b && b.rating && typeof b.rating === "object" && RKEYS.some(k => rVal(b.rating[k]) > 0));
+  const bookStars = b => viewer ? (b && typeof b.stars === "number" ? b.stars : 0) : (hasRating(b) ? ratingSum(b.rating) : 0);   // Gesamtwert, leserfreundlich
   const fmtNum = n => n.toLocaleString("de-DE", {maximumFractionDigits: 1});
   function starsHtml(r, withSum){
-    if (viewer) return `<span class="rstars" aria-label="Gesamtbewertung ${fmtNum(ratingSum(r))}"><span aria-hidden="true">★</span><span class="sum">${fmtNum(ratingSum(r))}</span></span>`;   // Lesemodus: nur Gesamtwert, keine Kategorien
     const stars = RKEYS.map(k => `<span class="star" style="--f:${rVal(r[k]) * 100}%" title="${RLABEL[k]}: ${fmtNum(rVal(r[k]))}">★</span>`).join("");
     return `<span class="rstars" aria-label="Bewertung ${fmtNum(ratingSum(r))} von 5: ${RKEYS.map(k => RLABEL[k] + " " + fmtNum(rVal(r[k]))).join(", ")}">${stars}${withSum ? `<span class="sum">${fmtNum(ratingSum(r))}</span>` : ""}</span>`;
   }
@@ -916,7 +933,7 @@
   function renderStage(animate){
     if (spinning) return;          // the coverflow owns the stage while it runs
     const stage = $("#stage");
-    const pool = viewer ? readBooks() : poolBooks();
+    const pool = dicePool();
     const b = pool.find(x => x.id === currentId);
     $("#shuffle").disabled = pool.length < 1;
     $("#shuffle").setAttribute("aria-label", b ? "Nächstes Buch" : "Zufälliges Buch");
@@ -948,7 +965,7 @@
   function renderMeta(b){
     $("#author").textContent = b && b.author ? b.author : "";
     $("#stags").innerHTML = b ? bookTags(b).map(id => tagChip(tagById(id))).join("") : "";
-    $("#srate").innerHTML = b && hasRating(b) ? starsHtml(b.rating, true) : "";
+    $("#srate").innerHTML = b ? starsHtmlOf(b) : "";
     const nc = $("#nocover");
     if (!b || (b.isCover !== false && hasImage(b))){ nc.hidden = true; return; }
     const q = [b.detectedTitle || b.title, b.author].filter(Boolean).join(" ");
@@ -977,7 +994,7 @@
           ${canWrite && !selMode ? `<button class="edit" data-act="edit" aria-label="Bearbeiten"><span class="msr" aria-hidden="true">edit</span></button><button class="del" data-act="del" aria-label="Löschen"><span class="msr" aria-hidden="true">delete</span></button>` : ""}
         </div>
         <div class="t" ${canWrite ? 'data-act="rename" title="Titel ändern"' : ""}>${esc(b.title || "Ohne Titel")}</div>
-        ${hasRating(b) ? starsHtml(b.rating, true) : ""}
+        ${starsHtmlOf(b)}
         <div class="tt">${bookTags(b).map(id => tagChip(tagById(id), true)).join("")}</div>
       </div>`;
   }
@@ -990,7 +1007,7 @@
     return `<div class="lrow${isArchived ? " archived" : ""}${selMode ? " selmode" : ""}${selMode && selected.has(b.id) ? " picked" : ""}" data-id="${esc(b.id)}" ${rowAct} ${selMode ? `role="checkbox" aria-checked="${selected.has(b.id)}" tabindex="0"` : ""}>
       <span class="la">${esc(b.author || "")}</span>
       <span class="lt" ${canWrite && !selMode ? 'data-act="rename" title="Titel ändern"' : ""}>${esc(b.title || "Ohne Titel")}</span>
-      ${hasRating(b) ? starsHtml(b.rating, true) : `<span class="loff" aria-label="Keine Bewertung">–</span>`}
+      ${starsHtmlOf(b) || `<span class="loff" aria-label="Keine Bewertung">–</span>`}
       <span class="ldots">${bookTags(b).map(id => tagDot(tagById(id))).join("")}</span>
       ${canWrite && !selMode ? `<span class="lacts"><button data-act="edit" aria-label="Bearbeiten"><span class="msr" aria-hidden="true">edit</span></button><button data-act="del" aria-label="Löschen"><span class="msr" aria-hidden="true">delete</span></button></span>` : ""}
     </div>`;
@@ -1014,8 +1031,8 @@
     }
     return keys.map(k => {
       const g = groups.get(k), rated = g.filter(hasRating);
-      const avg = rated.length ? rated.reduce((s,b) => s + ratingSum(b.rating), 0) / rated.length : null;
-      const total = g.reduce((s,b) => s + ratingSum(b.rating), 0);
+      const avg = rated.length ? rated.reduce((s,b) => s + bookStars(b), 0) / rated.length : null;
+      const total = g.reduce((s,b) => s + bookStars(b), 0);
       const tagIds = [...new Set(g.flatMap(bookTags))];
       const head = `<div class="lhead"><b>${esc(k || "Ohne Autor")}</b>`
         + `<span class="ls">Ø ${avg == null ? "–" : fmtNum(avg)} ★ · Σ ${fmtNum(total)} · ${g.length === 1 ? "1 Buch" : g.length + " Bücher"}</span>`
@@ -1217,7 +1234,7 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
   }
   function pickRandom(){
     if (spinning) return;
-    const all = viewer ? readBooks() : poolBooks();   // im Lesemodus würfelt der Würfel unter den gelesenen Büchern
+    const all = dicePool();   // im Lesemodus wird unter den gelesenen Büchern gewürfeltn
     if (!all.length) return;
     const b = chooseNext(all);
     const reduced = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -2372,7 +2389,11 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
   try { const v = JSON.parse(localStorage.getItem("tbr-view") || "{}"); listView = !!v.list; groupByAuthor = !!v.group; } catch(_){}
   const saveView = () => { try { localStorage.setItem("tbr-view", JSON.stringify({list: listView, group: groupByAuthor})); } catch(_){} };
   const ratedN = b => hasRating(b) ? RKEYS.filter(k => rVal(b.rating[k]) > 0).length : 0;
-  const avgStars = b => ratedN(b) ? ratingSum(b.rating) / ratedN(b) : 0;   // Sterne-Schnitt pro bewertetem Kriterium
+  const avgStars = b => viewer ? bookStars(b) : (ratedN(b) ? ratingSum(b.rating) / ratedN(b) : 0);   // Lesemodus: nur Gesamtwert
+  // Sterne-Anzeige je Buch: im Lesemodus nur der Gesamtwert, keine Kategorien
+  const starsHtmlOf = b => !hasRating(b) ? "" : viewer
+    ? `<span class="rstars" aria-label="Gesamtbewertung ${fmtNum(b.stars)}"><span aria-hidden="true">★</span><span class="sum">${fmtNum(b.stars)}</span></span>`
+    : starsHtml(b.rating, true);
   const tagSortKey = b => { const t = tagById(bookTags(b)[0]); return t ? t.name : ""; };
   const coll = new Intl.Collator("de", { sensitivity: "base", numeric: true });
   // ignore leading articles: "Der Process" sorts under P
@@ -2391,12 +2412,12 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
       if (sortBy === "rating"){
         const rx = hasRating(x), ry = hasRating(y);
         if (rx !== ry) return rx ? -1 : 1;           // unrated always last
-        return dir * (ratingSum(x.rating) - ratingSum(y.rating)) || coll.compare(titleKey(x.title), titleKey(y.title));
+        return dir * (bookStars(x) - bookStars(y)) || coll.compare(titleKey(x.title), titleKey(y.title));
       }
       if (sortBy === "stars"){
         const rx = hasRating(x), ry = hasRating(y);
         if (rx !== ry) return rx ? -1 : 1;
-        return dir * (avgStars(x) - avgStars(y)) || dir * (ratingSum(x.rating) - ratingSum(y.rating)) || coll.compare(titleKey(x.title), titleKey(y.title));
+        return dir * (avgStars(x) - avgStars(y)) || dir * (bookStars(x) - bookStars(y)) || coll.compare(titleKey(x.title), titleKey(y.title));
       }
       if (sortBy === "tags"){
         const tx = tagSortKey(x), ty = tagSortKey(y);
@@ -3041,12 +3062,39 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
 
     let first = true;
     const timer = setTimeout(() => { if (first) $("#count").textContent = "Bibliothek gerade nicht erreichbar …"; }, 10000);
-    db.collection("books").orderBy("addedAt", "desc").onSnapshot(snap => {
+    // Öffentlicher Spiegel der gelesenen Bücher (nur Editoren pflegen ihn, Leser lesen nur ihn)
+    let schedulePublic = null;
+    if (canWrite && !viewer){
+      const mirrorIds = new Set();
+      let pubTimer = null;
+      const syncPublic = async () => {
+        const want = new Map();
+        for (const b of readBooks()){
+          want.set(b.id, {
+            title: b.title || "", author: b.author || "",
+            stars: hasRating(b) ? ratingSum(b.rating) : null,
+            tags: bookTags(b).map(id => { const t = tagById(id); return t ? { n: t.name, h: Number(t.hue) || 262 } : null; }).filter(Boolean),
+            cover: b.url || "",
+            addedAt: b.addedAt || 0
+          });
+        }
+        const jobs = [];
+        for (const [id, data] of want) jobs.push(db.collection("library-public").doc(id).set(data).catch(() => {}));
+        for (const id of mirrorIds) if (!want.has(id)) jobs.push(db.collection("library-public").doc(id).delete().catch(() => {}));
+        await Promise.all(jobs);
+      };
+      schedulePublic = () => { clearTimeout(pubTimer); pubTimer = setTimeout(syncPublic, 2000); };
+      db.collection("library-public").onSnapshot(s => { s.docs.forEach(d => mirrorIds.add(d.id)); schedulePublic(); }, () => {});
+    }
+    db.collection(viewer ? "library-public" : "books").orderBy("addedAt", "desc").onSnapshot(snap => {
       if (!snap.metadata.fromCache) clearTimeout(timer);
-      books = snap.docs.map(d => ({id: d.id, ...d.data()})).filter(b => typeof b.title === "string" || hasImage(b));
-      recent = recent.filter(id => poolBooks().some(b => b.id === id));
+      books = viewer
+        ? snap.docs.map(d => viewerBook(d)).filter(b => typeof b.title === "string")
+        : snap.docs.map(d => ({id: d.id, ...d.data()})).filter(b => typeof b.title === "string" || hasImage(b));
+      recent = recent.filter(id => dicePool().some(b => b.id === id));
       renderFilters(); renderLib(); renderTagList();
-      const cur = poolBooks().find(b => b.id === currentId);
+      if (schedulePublic) schedulePublic();
+      const cur = dicePool().find(b => b.id === currentId);
       if (!cur) { currentId = null; renderStage(false); }
       else if (!document.querySelector("#book img") || document.querySelector("#book img").getAttribute("src") !== srcOf(cur)) renderStage(false);
       else { $("#title").textContent = cur.title || "Ohne Titel"; renderMeta(cur); $("#shuffle").disabled = false; }
