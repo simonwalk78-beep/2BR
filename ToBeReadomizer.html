@@ -676,6 +676,9 @@
         <button class="pill" id="mkBack">Neu markieren</button>
         <button class="pill" id="mkTitleOnly">Nur Titel speichern</button>
       </div>
+      <div class="mk-row">
+        <button class="pill" id="mkReID" hidden><span class="msr" aria-hidden="true">document_scanner</span>Erkennung neu starten</button>
+      </div>
       <div class="mk-links">
         <span class="cap">Anderes Cover</span>
         <div class="row">
@@ -784,7 +787,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.27.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.28.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false;
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -1439,6 +1442,7 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
     mk.book = b; mk.sel = null; mk.crop = null; mk.edit = false; mk.aiReject = new Set(); mk.links = (b.links || []).slice(); renderLinks(); mk.tags = bookTags(b).slice(); renderTagPick();
     mk.rating = Object.assign({}, b.rating || {}); renderRate();
     $("#mkEditRow").hidden = true;
+    $("#mkReID").hidden = !(sample && (hasImage(b) || b.photoAssetId));
     $("#mkBack").textContent = "Neu markieren"; $("#mkBack").hidden = false; $("#mkTitleOnly").hidden = false;
     setAiAvailable();
     $("#mkImg").src = b.photoAssetId ? photoSrc(b) : srcOf(b);
@@ -1470,6 +1474,7 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
     $("#mkRead").textContent = isRead(b) ? "Zurück in den Pool" : "Gelesen";
     mk.rating = Object.assign({}, b.rating || {}); renderRate();
     $("#mkEditRow").hidden = false; $("#mkTitleOnly").hidden = true;
+    $("#mkReID").hidden = !(sample && (hasImage(b) || b.photoAssetId));
     setAiAvailable();
     $("#mkHead").textContent = "Buch bearbeiten";
     $("#mkStep1").hidden = true; $("#mkStep2").hidden = false;
@@ -1796,6 +1801,46 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
   $("#mkGo").addEventListener("click", () => goStep2(mk.sel));
   $("#mkAll").addEventListener("click", () => goStep2(null));
   $("#mkBack").addEventListener("click", () => { if (mk.ctl) mk.ctl.abort(); $("#mkStep1").hidden = false; $("#mkStep2").hidden = true; $("#mkHead").textContent = "Buch markieren"; });
+  // Erkennung neu starten: das aktuelle Cover wird erneut von der KI gelesen (mit Online-Abgleich)
+  $("#mkReID").addEventListener("click", async () => {
+    const b = mk.book;
+    if (!sample || !b){ toast("Die KI ist gerade nicht verfügbar."); return; }
+    if (!hasImage(b) && !b.photoAssetId){ toast("Es gibt kein Bild zum Erkennen."); return; }
+    const msg = $("#mkMsg"), btn = $("#mkReID");
+    btn.disabled = true;
+    msg.textContent = "Die KI liest das Cover neu …";
+    if (mk.ctl) mk.ctl.abort();
+    mk.ctl = new AbortController();
+    try {
+      const src = hasImage(b) ? srcOf(b) : photoSrc(b);
+      const blob = await (await fetch(src)).blob();
+      const r = await sample.json(CHECK_PROMPT, { images: blob, modelTier: "default", signal: mk.ctl.signal });
+      const s = v => typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : "";
+      const list = r && Array.isArray(r.candidates) ? r.candidates : [r];
+      let t = "", a = "", i = "", from = "";
+      for (const c of list){
+        const ct = s(c && c.title);
+        if (!ct) continue;
+        const v = await verifyMeta(ct, s(c && c.author), mk.ctl ? mk.ctl.signal : undefined);
+        t = v ? v.title.slice(0, 200) : ct;
+        a = v && v.author ? v.author.slice(0, 200) : s(c && c.author);
+        i = v && v.isbn ? v.isbn : "";
+        from = v ? v.source : "";
+        break;
+      }
+      if (t) $("#mkTitle").value = t;
+      if (a) $("#mkAuthor").value = a;
+      if (i) $("#mkIsbn").value = i;
+      msg.textContent = t
+        ? (from ? "Neu erkannt und mit " + from + " abgeglichen – prüf die Angaben und speichere." : "Neu erkannt – prüf die Angaben und speichere.")
+        : "Nicht sicher erkannt – die Angaben bleiben unverändert.";
+    } catch(e){
+      if (e && e.code === "cancelled") return;
+      msg.textContent = e && e.code === "quota"
+        ? "Das kostenlose Gemini-Kontingent ist für heute aufgebraucht – bitte morgen nochmal versuchen."
+        : "Erkennung nicht möglich (" + ((e && e.code) || "unbekannt") + ") – die Angaben bleiben unverändert.";
+    } finally { mk.ctl = null; btn.disabled = false; }
+  });
 
   function mkFields(){
     const t = $("#mkTitle").value.trim(), a = $("#mkAuthor").value.trim(), i = $("#mkIsbn").value.trim();
