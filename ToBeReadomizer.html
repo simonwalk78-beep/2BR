@@ -2718,9 +2718,13 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
       t = (t || "").trim() || (isbn ? "ISBN " + isbn : hostOf(url));
       const nb = { title: t, titleAuto: false, author: author || "", isbn: isbn || "", links, addedAt: Date.now(), checked: true, read: false, archived: true, archivedAt: Date.now() };
       msg.textContent = coverUrls.length ? "Cover wird geladen …" : "Lege das Buch an …";
-      for (const cu of [...new Set(coverUrls)]){
+      const tries = [...new Set(coverUrls)];
+      if (isbn) tries.push("https://covers.openlibrary.org/b/isbn/" + isbn + "-L.jpg");   // Direkt-URL per ISBN, auch ohne Suchtreffer
+      for (const cu of tries){
         const bl = await fetchBlob(cu);
-        if (bl){ const as = await assets.upload(bl); nb.assetId = as.id; nb.url = as.url; nb.isCover = true; break; }
+        if (bl && bl.size > 500){   // sehr kleine Antworten sind leere Platzhalter, keine echten Cover
+          const as = await assets.upload(bl); nb.assetId = as.id; nb.url = as.url; nb.isCover = true; break;
+        }
       }
       await db.collection("books").add(nb);
       ["maTitle","maAuthor","maIsbn","maUrl"].forEach(id => $("#" + id).value = "");
