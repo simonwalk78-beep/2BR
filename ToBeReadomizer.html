@@ -2617,8 +2617,33 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
         } catch(_){}
       }
     }
-    const seg = decodeURIComponent((u.pathname.split("/").filter(Boolean).pop() || "").replace(/[-_+]+/g, " ").replace(/\.(html?|php)$/i, "")).trim();
-    return seg ? { title: seg, author: "", cover: "" } : null;
+    // Shop-/Produkt-Links: Die URL selbst enthält oft ISBN, Titel und Autor
+    // (z. B. …/item/9783596705788/grenzwelten-von-ursula-k-le-guin-paperback)
+    const segs = u.pathname.split("/").filter(Boolean).map(s => { try { return decodeURIComponent(s); } catch(_) { return s; } });
+    const im = u.pathname.match(/97[89][- ]?\d{10}/);          // ISBN-13 irgendwo im Pfad?
+    const isbn = im ? im[0].replace(/[^0-9Xx]/g, "") : "";
+    let slugSeg = segs[segs.length - 1] || "";
+    if (/^[\dXx-]+$/.test(slugSeg) && segs.length > 1) slugSeg = segs[segs.length - 2];   // Zahlen-Segment → Titel-Segment davor nehmen
+    slugSeg = slugSeg.replace(/\.(html?|php)$/i, "").trim();
+    if (!slugSeg && !isbn) return null;
+    const m = metaFromSlug(slugSeg);
+    if (isbn && !m.isbn) m.isbn = isbn;
+    return m;
+  }
+  // Format-Wörter, die in Shop-Links stehen und nicht zum Titel gehören
+  const FORMAT_WORDS = new Set(["paperback", "hardcover", "taschenbuch", "gebunden", "broschiert", "ebook", "epub", "hoerbuch", "hörbuch", "audio", "cd", "dvd", "mp3", "kindle", "kalender", "sonderausgabe", "gesamtausgabe", "band", "katalog"]);
+  function metaFromSlug(seg){
+    const dash = seg.replace(/[-_+]+/g, " ");
+    let isbn = "";
+    const im = dash.match(/97[89][- ]?\d{10}/);          // ISBN-13 in der URL?
+    if (im) isbn = im[0].replace(/[^0-9Xx]/g, "");
+    const clean = dash.replace(/97[89][- ]?\d{10}/g, " ").replace(/\b\d{6,}\b/g, " ").replace(/\s+/g, " ").trim();
+    let title = clean, author = "";
+    const parts = clean.split(/\bvon\b/i);               // „titel-von-autor"
+    if (parts.length >= 2 && parts[0].trim()){ title = parts[0].trim(); author = parts.slice(1).join(" von ").trim(); }
+    const keep = s => s.split(/\s+/).filter(w => w && !FORMAT_WORDS.has(w.toLowerCase())).join(" ");
+    title = keep(title); author = keep(author);
+    return { title, author, isbn, cover: "" };
   }
   // KI liest die verlinkte Seite wirklich aus (url_context auf Googles Servern):
   // Titel, Autor, ISBN und Cover-URLs kommen direkt von der Seite, die der Nutzer eingefügt hat.
@@ -2635,7 +2660,7 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
     const msg = $("#maMsg"), go = $("#maGo"); go.disabled = true;
     msg.textContent = "Suche Titel, Autor und Cover …";
     try {
-      let t = t0, author = a, via = "";
+      let t = t0, author = a, via = "", slugTitle = false;
       const links = url ? [url] : [];
       const coverUrls = [];
       if (url){
@@ -2650,20 +2675,33 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
               .map(c => typeof c === "string" ? c : (c && c.url))
               .filter(u => u && /^https?:\/\//i.test(u));
             if (rt){ m = { title: rt, author: ra, isbn: ri, covers: rc }; kiOk = true; }
-          } catch(_){ msg.textContent = "Seite konnte nicht gelesen werden – suche in Buchdatenbanken …"; }
+          } catch(err){
+            msg.textContent = err && err.code === "quota"
+              ? "KI-Kontingent für heute aufgebraucht – suche in Buchdatenbanken …"
+              : "Seite konnte nicht gelesen werden (" + ((err && err.code) || "unbekannt") + ") – suche in Buchdatenbanken …";
+          }
         }
         if (!m) m = await metaFromUrl(url);
         if (m){
-          if (!t && m.title) t = m.title;
+          if (!t && m.title){ t = m.title; slugTitle = true; }
           if (m.cover) coverUrls.push(m.cover);
           if (m.covers && m.covers.length) coverUrls.push(...m.covers);
-          if (kiOk){ if (!author && m.author) author = m.author; if (!isbn && m.isbn) isbn = m.isbn.replace(/[^0-9Xx]/g, ""); via = "von der verlinkten Seite gelesen"; }
-          else if (!t0 && m.title) via = "über den Link ermittelt";
+          if (kiOk){ if (!author && m.author) author = m.author; if (!isbn && m.isbn) isbn = m.isbn.replace(/[^0-9Xx]/g, ""); via = m.__via === "search" ? "über KI-Websuche gefunden" : "von der verlinkten Seite gelesen"; }
+          else {
+            if (!author && m.author) author = m.author;
+            if (!isbn && m.isbn) isbn = m.isbn.replace(/[^0-9Xx]/g, "");
+            if (!t0 && m.title) via = "über den Link ermittelt";
+          }
         }
       }
       if (!author || !coverUrls.length){
         const m = await lookupMeta(t, a, isbn);
-        if (m){ if (!t && m.title) t = m.title; if (!author && m.author) author = m.author; if (!coverUrls.length && m.cover) coverUrls.push(m.cover); if (!via && m.title) via = "über Google Books/Open Library gefunden"; }
+        if (m){
+          if ((!t || slugTitle) && m.title){ t = m.title; slugTitle = false; }   // kanonischen Titel aus der Datenbank dem URL-Rätsel vorziehen
+          if (!author && m.author) author = m.author;
+          if (!coverUrls.length && m.cover) coverUrls.push(m.cover);
+          if (!via && m.title) via = "über Google Books/Open Library gefunden";
+        }
       }
       t = (t || "").trim() || (isbn ? "ISBN " + isbn : hostOf(url));
       const nb = { title: t, titleAuto: false, author: author || "", isbn: isbn || "", links, addedAt: Date.now(), checked: true, read: false, archived: true, archivedAt: Date.now() };
@@ -3150,17 +3188,19 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
       // Browser-Sperre CORS); google_search ergänzt fehlende Daten, falls die Seite nicht erreichbar ist.
       async function readUrl(prompt, opts){
         const attempts = [
-          { contents: [{ parts: [{ text: prompt }] }], tools: [{ url_context: {} }, { google_search: {} }] },
-          { contents: [{ parts: [{ text: prompt }] }], tools: [{ google_search: {} }] }   // falls url_context nicht unterstützt wird
+          { via: "page", body: { contents: [{ parts: [{ text: prompt }] }], tools: [{ url_context: {} }, { google_search: {} }] } },
+          { via: "search", body: { contents: [{ parts: [{ text: prompt }] }], tools: [{ google_search: {} }] } }   // Notfall: allgemeine Websuche
         ];
         let lastErr = null;
-        for (let i = 0; i < attempts.length; i++){
-          try { return parseJson(await post(attempts[i], opts)); }
-          catch(e){
+        for (const at of attempts){
+          try {
+            const r = parseJson(await post(at.body, opts));
+            if (r && typeof r === "object") r.__via = at.via;   // Herkunft: „page" = Seite gelesen, „search" = Websuche
+            return r;
+          } catch(e){
             lastErr = e;
             if (e && ["cancelled", "quota", "bad_key", "not_granted", "network"].includes(e.code)) throw e;
-            if (i === 0 && e && e.code === "http_400") continue;   // Werkzeug evtl. nicht unterstützt → reine Websuche probieren
-            throw e;   // sonst NICHT still in eine normale Internetsuche übergehen
+            // alles andere (Werkzeug nicht unterstützt, Seite nicht erreichbar, Antwort unlesbar): nächste Stufe probieren
           }
         }
         throw lastErr;
