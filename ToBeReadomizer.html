@@ -567,6 +567,21 @@
           <label class="smopt" id="csvLabel" hidden><span class="msr" aria-hidden="true">upload_file</span>CSV / ZIP importieren<input type="file" id="csvFile" accept=".csv,.zip,text/csv,text/plain,application/zip,application/x-zip-compressed"></label>
           <button id="csvExportBtn" hidden role="menuitem"><span class="msr" aria-hidden="true">table_view</span>Als CSV exportieren</button>
           <button id="exportDesk" hidden role="menuitem"><span class="msr" aria-hidden="true">download</span>Für Desktop-App exportieren</button>
+          <div id="shareArea" hidden>
+            <div class="smsep"></div>
+            <span class="smcap">Geteilte Links („Gelesen“)</span>
+            <div style="display:flex;gap:6px;padding:2px 12px 8px;align-items:center">
+              <select id="shareDays" style="flex:1;height:34px;border:0;border-radius:8px;background:var(--surface-container-highest);color:var(--on-surface);font-family:inherit;font-size:14px;padding:0 6px">
+                <option value="1">1 Tag gültig</option>
+                <option value="7" selected>1 Woche gültig</option>
+                <option value="30">1 Monat gültig</option>
+                <option value="90">3 Monate gültig</option>
+                <option value="365">1 Jahr gültig</option>
+              </select>
+              <button id="shareCreate" style="height:34px;border:0;border-radius:8px;background:var(--surface-container-highest);color:var(--on-surface);font-family:inherit;font-size:14px;padding:0 10px;cursor:pointer">Erstellen</button>
+            </div>
+            <div id="shareList" style="padding:0 12px 8px"></div>
+          </div>
           <div class="smsep"></div>
           <button id="logoutBtn" hidden role="menuitem"><span class="msr" aria-hidden="true">logout</span>Abmelden</button>
           <div class="smsep"></div>
@@ -787,7 +802,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.31.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.32.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -3024,13 +3039,18 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
       $("#stage").innerHTML = `<div class="empty glass"><div><b>Nicht verfügbar</b>Melde dich an, um die Bibliothek zu sehen.</div></div>`;
       return;
     }
+    const shareTok = (location.hash.match(/[#&]g=([A-Za-z0-9_-]+)/) || [])[1] || null;
     const [a, user] = await Promise.all([claude.use("assets"), claude.use("user")]);
     assets = a;
-    let w = null, ro = false;
-    try { w = user ? await user.can("data.write") : null; } catch(_){}
-    try { ro = user ? await user.can("read.only") : false; } catch(_){}
-    canWrite = !!assets && w !== false;
-    viewer = !!assets && ro && w === false;   // reiner Lesemodus: nur „Gelesen", mit Würfelfunktion
+    if (shareTok){
+      canWrite = false; viewer = true;   // geteilter Link: reines Lesen ohne Anmeldung (das Modul hat den Link geprüft)
+    } else {
+      let w = null, ro = false;
+      try { w = user ? await user.can("data.write") : null; } catch(_){}
+      try { ro = user ? await user.can("read.only") : false; } catch(_){}
+      canWrite = !!assets && w !== false;
+      viewer = !!assets && ro && w === false;   // reiner Lesemodus: nur „Gelesen", mit Würfelfunktion
+    }
     if (viewer){
       libTab = "read";
       try { localStorage.setItem("tbr-tab", libTab); } catch(_){}
@@ -3043,7 +3063,7 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
     $("#manualAdd").hidden = !canWrite;
     $("#csvLabel").hidden = !canWrite;
     if (canWrite) claude.use("downloads").then(d => { downloads = d; $("#exportDesk").hidden = !d; $("#csvExportBtn").hidden = !d; }).catch(() => {});
-    $("#logoutBtn").hidden = false;   // angemeldet, wenn die Bibliothek geladen ist
+    $("#logoutBtn").hidden = !!shareTok;   // angemeldet, wenn die Bibliothek geladen ist (bei geteiltem Link ohne Anmeldung aus)
     $("#libnote").textContent = "";
 
     // pool selection: shared setting for editors, local for viewers
@@ -3106,6 +3126,44 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
         });
       }, () => {});
     }
+    // Geteilte Links verwalten (nur Editoren, im ⚙-Menü)
+    if (canWrite && !viewer){
+      const area = $("#shareArea"); if (area) area.hidden = false;
+      const shareLink = tok => location.origin + location.pathname + "#g=" + tok;
+      const copyLink = async txt => {
+        try { await navigator.clipboard.writeText(txt); toast("Link in die Zwischenablage kopiert"); }
+        catch(_){ window.prompt("Link zum Kopieren (Strg+C):", txt); }
+      };
+      $("#shareCreate").addEventListener("click", async () => {
+        const days = Math.max(1, parseInt($("#shareDays").value, 10) || 7);
+        const raw = new Uint8Array(18); crypto.getRandomValues(raw);
+        const tok = btoa(String.fromCharCode.apply(null, raw)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+        try {
+          await db.collection("shares").doc(tok).set({ createdAt: Date.now(), expiresAt: Date.now() + days * 86400000 });
+          await copyLink(shareLink(tok));
+          toast("Link erstellt und kopiert – gültig " + (days === 1 ? "1 Tag" : days + " Tage"));
+        } catch(_){ toast("Link konnte nicht erstellt werden (Regeln prüfen)"); }
+      });
+      db.collection("shares").orderBy("createdAt", "desc").onSnapshot(snap => {
+        const list = $("#shareList"); if (!list) return;
+        const now = Date.now();
+        list.innerHTML = snap.docs.map(d => {
+          const x = d.data() || {};
+          const exp = Number(x.expiresAt) || 0;
+          const dead = exp && exp < now;
+          return `<div style="display:flex;align-items:center;gap:4px;padding:3px 0;font-size:13px">
+            <span style="flex:1;${dead ? "opacity:.55" : ""}">läuft ${dead ? "ab" : "bis"} ${new Date(exp).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" })}</span>
+            <button data-sh="copy" data-tok="${esc(d.id)}" title="Link kopieren" style="border:0;background:transparent;cursor:pointer;font-size:16px;padding:2px">📋</button>
+            <button data-sh="del" data-tok="${esc(d.id)}" title="Link löschen" style="border:0;background:transparent;cursor:pointer;font-size:16px;padding:2px">🗑️</button>
+          </div>`;
+        }).join("") || `<div style="font-size:12px;opacity:.6;padding:2px 0">Noch keine geteilten Links.</div>`;
+        list.querySelectorAll("[data-sh]").forEach(btn => btn.addEventListener("click", async () => {
+          const tok = btn.dataset.tok;
+          if (btn.dataset.sh === "copy") await copyLink(shareLink(tok));
+          else { try { await db.collection("shares").doc(tok).delete(); toast("Link gelöscht"); } catch(_){ toast("Löschen fehlgeschlagen"); } }
+        }));
+      }, () => {});
+    }
     db.collection(viewer ? "library-public" : "books").orderBy("addedAt", "desc").onSnapshot(snap => {
       if (!snap.metadata.fromCache) clearTimeout(timer);
       books = viewer
@@ -3156,6 +3214,16 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
     const fdb = getFirestore(app);
     const allowed = Array.isArray(cfg.allowedEmails) ? cfg.allowedEmails.map(e => String(e).toLowerCase()) : [];
     const readers = Array.isArray(cfg.readerEmails) ? cfg.readerEmails.map(e => String(e).toLowerCase()) : [];   // reine Leser: nur „Gelesen" ansehen
+    // Geteilte Links (#g=<token> in der Adresse, im ⚙-Menü vergeben): kein Login nötig, das Modul prüft den Link
+    const shareTok = (location.hash.match(/[#&]g=([A-Za-z0-9_-]+)/) || [])[1] || null;
+    async function shareState(tok){
+      try {
+        const s = await getDoc(doc(fdb, "shares", tok));
+        if (!s.exists()) return "gone";
+        const x = s.data() || {};
+        return (x.expiresAt && Date.now() > Number(x.expiresAt)) ? "expired" : "ok";
+      } catch(_) { return "error"; }
+    }
 
     function makeDb(){
       return {
@@ -3377,9 +3445,9 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
     }
 
     function buildClaude(user){
-      const em = String(user.email || "").toLowerCase();
-      const mayWrite = !allowed.length || allowed.includes(em);
-      const readOnly = !mayWrite && readers.includes(em);
+      const em = user ? String(user.email || "").toLowerCase() : "";
+      const mayWrite = !!user && (!allowed.length || allowed.includes(em));
+      const readOnly = !mayWrite && (user ? readers.includes(em) : !!shareTok);   // ohne Login nur mit gültigem geteilten Link
       return {
         async use(name){
           if (name === "db") return makeDb();
@@ -3460,6 +3528,19 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
             location.reload();
           }
         }, () => {});
+      } else if (shareTok){
+        const st = await shareState(shareTok);
+        if (st === "ok"){
+          if (!window.claude) window.claude = buildClaude(null);
+          if (ov) ov.remove();
+        } else {
+          showOverlay(false);
+          const box = document.getElementById("tbrLoginOverlay");
+          const p = box && box.querySelector("p");
+          if (p) p.textContent = st === "expired"
+            ? "Dieser geteilte Link ist abgelaufen. Frag die Person, die ihn erstellt hat, nach einem neuen Link."
+            : "Dieser geteilte Link ist ungültig.";
+        }
       } else {
         showOverlay(true);
       }
