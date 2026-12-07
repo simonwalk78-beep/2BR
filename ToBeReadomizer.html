@@ -787,7 +787,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.30.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.31.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -3053,38 +3053,58 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
       const t = d.data().tags;
       if (Array.isArray(t) && JSON.stringify(t) !== JSON.stringify(poolTags)) { poolTags = t.map(String); renderAll(); }
     }, () => {});
+    let schedulePublic = null;   // wird unten nur für Editoren mit Spiegel-Sync gefüllt
     db.collection("tags").orderBy("createdAt").onSnapshot(snap => {
       tags = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(t => typeof t.name === "string");
       if (tags.length || snap.metadata && !snap.metadata.fromCache) poolTags = poolTags.filter(id => id === NO_TAG || !tags.length || tagById(id));
       renderAll(); renderTagList();
-      if ($("#marker").classList.contains("open")) renderTagPick();
+      if (schedulePublic) schedulePublic();   // Kategorien-Änderungen in den Spiegel übernehmen
+      if (typeof renderTagPick === "function" && $("#marker").classList.contains("open")) renderTagPick();
     }, () => {});
 
     let first = true;
     const timer = setTimeout(() => { if (first) $("#count").textContent = "Bibliothek gerade nicht erreichbar …"; }, 10000);
     // Öffentlicher Spiegel der gelesenen Bücher (nur Editoren pflegen ihn, Leser lesen nur ihn)
-    let schedulePublic = null;
     if (canWrite && !viewer){
       const mirrorIds = new Set();
-      let pubTimer = null;
+      const mirrorData = new Map();   // id -> JSON des letzten Spiegelstands, damit nur wirklich Geändertes geschrieben wird
+      let pubTimer = null, pubBusy = false;
       const syncPublic = async () => {
-        const want = new Map();
-        for (const b of readBooks()){
-          want.set(b.id, {
-            title: b.title || "", author: b.author || "",
-            stars: hasRating(b) ? ratingSum(b.rating) : null,
-            tags: bookTags(b).map(id => { const t = tagById(id); return t ? { n: t.name, h: Number(t.hue) || 262 } : null; }).filter(Boolean),
-            cover: b.url || "",
-            addedAt: b.addedAt || 0
-          });
-        }
-        const jobs = [];
-        for (const [id, data] of want) jobs.push(db.collection("library-public").doc(id).set(data).catch(() => {}));
-        for (const id of mirrorIds) if (!want.has(id)) jobs.push(db.collection("library-public").doc(id).delete().catch(() => {}));
-        await Promise.all(jobs);
+        if (pubBusy) { schedulePublic(); return; }
+        pubBusy = true;
+        try {
+          const want = new Map();
+          for (const b of readBooks()){
+            want.set(b.id, {
+              title: b.title || "", author: b.author || "",
+              stars: hasRating(b) ? ratingSum(b.rating) : null,
+              tags: bookTags(b).map(id => { const t = tagById(id); return t ? { n: t.name, h: Number(t.hue) || 262 } : null; }).filter(Boolean),
+              cover: b.url || "",
+              addedAt: b.addedAt || 0
+            });
+          }
+          const jobs = [];
+          for (const [id, data] of want){
+            const j = JSON.stringify(data);
+            if (mirrorData.get(id) === j) continue;   // unverändert → kein Schreibvorgang
+            mirrorData.set(id, j);
+            jobs.push(db.collection("library-public").doc(id).set(data).catch(() => { mirrorData.delete(id); }));
+          }
+          for (const id of mirrorIds) if (!want.has(id)){
+            mirrorData.delete(id);
+            jobs.push(db.collection("library-public").doc(id).delete().catch(() => {}));
+          }
+          if (jobs.length) await Promise.all(jobs);
+        } finally { pubBusy = false; }
       };
       schedulePublic = () => { clearTimeout(pubTimer); pubTimer = setTimeout(syncPublic, 2000); };
-      db.collection("library-public").onSnapshot(s => { s.docs.forEach(d => mirrorIds.add(d.id)); schedulePublic(); }, () => {});
+      // WICHTIG: der Spiegel-Snapshot löst KEINEN neuen Sync aus (sonst Endlosschleife Schreiben → Snapshot → Schreiben)
+      db.collection("library-public").onSnapshot(s => {
+        s.docs.forEach(d => {
+          mirrorIds.add(d.id);
+          if (!mirrorData.has(d.id)) { try { mirrorData.set(d.id, JSON.stringify(d.data())); } catch(_){} }
+        });
+      }, () => {});
     }
     db.collection(viewer ? "library-public" : "books").orderBy("addedAt", "desc").onSnapshot(snap => {
       if (!snap.metadata.fromCache) clearTimeout(timer);
