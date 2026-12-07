@@ -8,6 +8,10 @@ window.FIREBASE_CONFIG = {
   appId: "1:288640957614:web:75eb351660bf0342bb013f",
   // Optional: nur diese E-Mail-Adressen dürfen Bücher anlegen/ändern (leer = alle eingeloggten Google-Nutzer)
   allowedEmails: ["simon.walk78@gmail.com"],
+  // Optional: reine Leser – diese E-Mail-Adressen sehen nach dem Login nur den Bereich „Gelesen“
+  // (mit Würfelfunktion und Sternebewertung, ohne Hinzufügen/Bearbeiten/Löschen).
+  // Wichtig: In den Firestore-Regeln muss diesen Nutzern ebenfalls Lesezugriff auf „books“ und „tags“ gegeben werden.
+  readerEmails: [],
   // Optional: Gemini-API-Schlüssel für die KI-Cover-Erkennung.
   // Der Schlüssel wird bevorzugt aus Firestore (settings/ai) geladen – nur für allowedEmails lesbar.
   // Dieses Feld dient nur als Ausweichoption (nicht empfohlen, da öffentlich sichtbar).
