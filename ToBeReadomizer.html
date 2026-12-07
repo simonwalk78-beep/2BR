@@ -2622,8 +2622,13 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
     const segs = u.pathname.split("/").filter(Boolean).map(s => { try { return decodeURIComponent(s); } catch(_) { return s; } });
     const im = u.pathname.match(/97[89][- ]?\d{10}/);          // ISBN-13 irgendwo im Pfad?
     const isbn = im ? im[0].replace(/[^0-9Xx]/g, "") : "";
-    let slugSeg = segs[segs.length - 1] || "";
-    if (/^[\dXx-]+$/.test(slugSeg) && segs.length > 1) slugSeg = segs[segs.length - 2];   // Zahlen-Segment → Titel-Segment davor nehmen
+    // Navigations-Wörter und interne IDs (z. B. …/id/A02E92RG0oi8q01ZZT) sind keine Buchdaten
+    const NOISE = new Set(["bücher", "bucher", "books", "book", "shop", "item", "produkt", "product", "artikel", "details", "titel", "katalog", "kategorie", "category", "id", "isbn", "search", "suche", "p"]);
+    const isId = s => s.length >= 10 && !/[\s\-_+]/.test(s) && /\d/.test(s) && /[a-z]/i.test(s);
+    const useful = segs.filter(s => !NOISE.has(s.toLowerCase()) && !isId(s));
+    let slugSeg = "";
+    for (let i = useful.length - 1; i >= 0; i--){ if (useful[i].includes("+")){ slugSeg = useful[i]; break; } }   // „Autor+Titel" vorziehen
+    if (!slugSeg && useful.length) slugSeg = useful[useful.length - 1];
     slugSeg = slugSeg.replace(/\.(html?|php)$/i, "").trim();
     if (!slugSeg && !isbn) return null;
     const m = metaFromSlug(slugSeg);
@@ -2633,6 +2638,13 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
   // Format-Wörter, die in Shop-Links stehen und nicht zum Titel gehören
   const FORMAT_WORDS = new Set(["paperback", "hardcover", "taschenbuch", "gebunden", "broschiert", "ebook", "epub", "hoerbuch", "hörbuch", "audio", "cd", "dvd", "mp3", "kindle", "kalender", "sonderausgabe", "gesamtausgabe", "band", "katalog"]);
   function metaFromSlug(seg){
+    if (seg.includes("+")){                              // Buchhändler-Form „Autor+Titel" (z. B. booklooker)
+      const ap = seg.split("+");
+      const keepP = s => s.replace(/[-_]+/g, " ").split(/\s+/).filter(w => w && !FORMAT_WORDS.has(w.toLowerCase())).join(" ").trim();
+      const author = keepP(ap[0]), title = keepP(ap.slice(1).join(" "));
+      const im = seg.match(/97[89][- ]?\d{10}/);
+      return { title, author, isbn: im ? im[0].replace(/[^0-9Xx]/g, "") : "", cover: "" };
+    }
     const dash = seg.replace(/[-_+]+/g, " ");
     let isbn = "";
     const im = dash.match(/97[89][- ]?\d{10}/);          // ISBN-13 in der URL?
