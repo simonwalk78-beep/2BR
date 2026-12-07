@@ -787,8 +787,8 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.28.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
-  let db = null, assets = null, canWrite = false;
+  const APP_VERSION = "1.29.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
   let recent = [];         // avoid quick repeats
@@ -889,6 +889,7 @@
   const hasRating = b => b && b.rating && typeof b.rating === "object" && RKEYS.some(k => rVal(b.rating[k]) > 0);
   const fmtNum = n => n.toLocaleString("de-DE", {maximumFractionDigits: 1});
   function starsHtml(r, withSum){
+    if (viewer) return `<span class="rstars" aria-label="Gesamtbewertung ${fmtNum(ratingSum(r))}"><span aria-hidden="true">★</span><span class="sum">${fmtNum(ratingSum(r))}</span></span>`;   // Lesemodus: nur Gesamtwert, keine Kategorien
     const stars = RKEYS.map(k => `<span class="star" style="--f:${rVal(r[k]) * 100}%" title="${RLABEL[k]}: ${fmtNum(rVal(r[k]))}">★</span>`).join("");
     return `<span class="rstars" aria-label="Bewertung ${fmtNum(ratingSum(r))} von 5: ${RKEYS.map(k => RLABEL[k] + " " + fmtNum(rVal(r[k]))).join(", ")}">${stars}${withSum ? `<span class="sum">${fmtNum(ratingSum(r))}</span>` : ""}</span>`;
   }
@@ -915,7 +916,7 @@
   function renderStage(animate){
     if (spinning) return;          // the coverflow owns the stage while it runs
     const stage = $("#stage");
-    const pool = poolBooks();
+    const pool = viewer ? readBooks() : poolBooks();
     const b = pool.find(x => x.id === currentId);
     $("#shuffle").disabled = pool.length < 1;
     $("#shuffle").setAttribute("aria-label", b ? "Nächstes Buch" : "Zufälliges Buch");
@@ -926,7 +927,7 @@
       let head, text;
       if (!books.length){ head = "Noch keine Bücher"; text = canWrite ? "Lade unten Buchcover hoch – dann zeige ich dir zufällig eins." : "Hier wurden noch keine Bücher eingepflegt."; }
       else if (!pool.length && poolTags.length && active().length){ head = "Keine Treffer"; text = "Kein Buch im Pool hat diese Tags. Wähl oben andere Tags oder „Alle“."; }
-      else if (!pool.length){ head = "Pool ist leer"; text = "Alle Bücher sind archiviert. Hol unten in Explore welche zurück."; }
+      else if (!pool.length){ head = viewer ? "Noch nichts Gelesenes" : "Pool ist leer"; text = viewer ? "Gelesene Bücher erscheinen hier – der Würfel entscheidet, welches angezeigt wird." : "Alle Bücher sind archiviert. Hol unten in Explore welche zurück."; }
       else { head = `${pool.length} ${pool.length === 1 ? "Buch wartet" : "Bücher warten"}`; text = "Tippe auf „Zufälliges Buch“ – der Würfel entscheidet."; }
       stage.innerHTML = `<div class="empty glass"><div><b>${esc(head)}</b>${esc(text)}</div></div>`;
       $("#title").textContent = ""; $("#hint").textContent = ""; renderMeta(null); $("#markBtn").hidden = true;
@@ -1026,8 +1027,10 @@
   function renderLib(){
     for (const id of [...selected]) if (!books.some(b => b.id === id)) selected.delete(id);
     const lib = active(), arch = archived(), rd = readBooks(), pc = poolBooks().length;
-    $("#count").textContent = (pc === 1 ? "1 Buch im Pool" : `${pc} Bücher im Pool`)
-      + (poolTags.length ? ` · ${lib.length} ungelesen` : "") + (rd.length ? ` · ${rd.length} gelesen` : "");
+    $("#count").textContent = viewer
+      ? (rd.length === 1 ? "1 gelesenes Buch" : `${rd.length} gelesene Bücher`)
+      : (pc === 1 ? "1 Buch im Pool" : `${pc} Bücher im Pool`)
+        + (poolTags.length ? ` · ${lib.length} ungelesen` : "") + (rd.length ? ` · ${rd.length} gelesen` : "");
     renderFilters();
     const tagOk = tagMatch;
     const qf = list => list.filter(b => tagOk(b) && (!query || matchQuery(b)));
@@ -1039,7 +1042,7 @@
     const list = libTab === "read" ? rd : libTab === "arch" ? arch : lib;
     const shown = sortBooks(qf(list));
     const filtered = !!(query || poolTags.length);
-    const emptyMsg = filtered ? null : libTab === "read" ? "Noch keine gelesenen Bücher. Markiere nach dem Ziehen „Gelesen“."
+    const emptyMsg = filtered ? null : libTab === "read" ? (viewer ? "Noch keine gelesenen Bücher." : "Noch keine gelesenen Bücher. Markiere nach dem Ziehen „Gelesen“.")
       : libTab === "arch" ? "Explore ist leer."
       : (books.length ? (lib.length ? "Keine Bücher im Pool." : "Keine ungelesenen Bücher.") : "");
     let emptyHtml = emptyMsg ? `<div class="gridempty">${esc(emptyMsg)}</div>` : "";
@@ -1214,7 +1217,7 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
   }
   function pickRandom(){
     if (spinning) return;
-    const all = poolBooks();
+    const all = viewer ? readBooks() : poolBooks();   // im Lesemodus würfelt der Würfel unter den gelesenen Büchern
     if (!all.length) return;
     const b = chooseNext(all);
     const reduced = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -3002,9 +3005,16 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
     }
     const [a, user] = await Promise.all([claude.use("assets"), claude.use("user")]);
     assets = a;
-    let w = null;
+    let w = null, ro = false;
     try { w = user ? await user.can("data.write") : null; } catch(_){}
+    try { ro = user ? await user.can("read.only") : false; } catch(_){}
     canWrite = !!assets && w !== false;
+    viewer = !!assets && ro && w === false;   // reiner Lesemodus: nur „Gelesen", mit Würfelfunktion
+    if (viewer){
+      libTab = "read";
+      try { localStorage.setItem("tbr-tab", libTab); } catch(_){}
+      document.querySelectorAll("#libTabs [data-tab]").forEach(t => { if (t.dataset.tab !== "read") t.hidden = true; });
+    }
     if (canWrite) { try { sample = await claude.use("sample"); const l = sample && await sample.limits(); if (!l || !l.images) sample = null; } catch(_){ sample = null; } }
     if (canWrite && !sample){ const n = $("#aiNote"); if (n) n.textContent = "Die KI-Erkennung ist aus – kein Gemini-Schlüssel gefunden. Bücher werden mit dem Dateinamen benannt."; }
     $("#drop").hidden = !canWrite;
@@ -3077,6 +3087,7 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
     const auth = getAuth(app);
     const fdb = getFirestore(app);
     const allowed = Array.isArray(cfg.allowedEmails) ? cfg.allowedEmails.map(e => String(e).toLowerCase()) : [];
+    const readers = Array.isArray(cfg.readerEmails) ? cfg.readerEmails.map(e => String(e).toLowerCase()) : [];   // reine Leser: nur „Gelesen" ansehen
 
     function makeDb(){
       return {
@@ -3298,7 +3309,9 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
     }
 
     function buildClaude(user){
-      const mayWrite = !allowed.length || allowed.includes(String(user.email || "").toLowerCase());
+      const em = String(user.email || "").toLowerCase();
+      const mayWrite = !allowed.length || allowed.includes(em);
+      const readOnly = !mayWrite && readers.includes(em);
       return {
         async use(name){
           if (name === "db") return makeDb();
@@ -3306,7 +3319,7 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
             async upload(blob){ return { id: uid(), url: await toDataUrl(blob) }; },
             async delete(_id){}
           };
-          if (name === "user") return { async can(perm){ return perm === "data.write" ? mayWrite : false; } };
+          if (name === "user") return { async can(perm){ if (perm === "data.write") return mayWrite; if (perm === "read.only") return readOnly; return false; } };
           if (name === "auth") return { async signOut(){ try { await signOut(auth); } catch(_) {} } };
           if (name === "downloads") return { async save(o){ saveFile(o.filename, o.data); } };
           if (name === "sample") { const k = aiKey(); return k ? geminiSample(k) : null; }
@@ -3347,19 +3360,23 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
     onAuthStateChanged(auth, async user => {
       const ov = document.getElementById("tbrLoginOverlay");
       if (user){
-        if (allowed.length && !allowed.includes(String(user.email || "").toLowerCase())){ showOverlay(false); return; }
-        aiPill("check");
-        const res = await Promise.race([
-          loadAiKeyFromDb(),
-          new Promise(r => setTimeout(() => r({ key: "", state: "error", detail: "Zeit\u00fcberschreitung beim Lesen der Datenbank" }), 10000))
-        ]);
-        if (res.key){
-          try { localStorage.setItem("tbr-aikey", res.key); } catch(_) {}
+        const em = String(user.email || "").toLowerCase();
+        const okWrite = !allowed.length || allowed.includes(em);
+        if (!okWrite && !readers.includes(em)){ showOverlay(false); return; }
+        if (okWrite){
           aiPill("check");
-          const v = await validateKey(res.key);
-          aiPill(v.ok ? "ok" : "bad_key", v.ok ? "" : (v.msg || ("HTTP " + v.status)));
-        } else {
-          aiPill(res.state, res.detail);
+          const res = await Promise.race([
+            loadAiKeyFromDb(),
+            new Promise(r => setTimeout(() => r({ key: "", state: "error", detail: "Zeit\u00fcberschreitung beim Lesen der Datenbank" }), 10000))
+          ]);
+          if (res.key){
+            try { localStorage.setItem("tbr-aikey", res.key); } catch(_) {}
+            aiPill("check");
+            const v = await validateKey(res.key);
+            aiPill(v.ok ? "ok" : "bad_key", v.ok ? "" : (v.msg || ("HTTP " + v.status)));
+          } else {
+            aiPill(res.state, res.detail);
+          }
         }
         if (ov) ov.remove();
         const hadClaude = !!window.claude;
