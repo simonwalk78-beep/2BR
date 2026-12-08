@@ -804,7 +804,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.41.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.42.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -1144,7 +1144,7 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
         const best = pick(((await r.json()).items || []).map(it => (it && it.volumeInfo) || {}), v => v.title, v => (v.authors || []).join(" "), v => v.language === "de" ? 0.15 : 0);
         if (best){
           const ids = best.industryIdentifiers || [];
-          return { title: best.title, author: (best.authors || []).join(", "), isbn: (ids.find(x => x.type === "ISBN_13") || ids[0] || {}).identifier || "", source: "Google Books" };
+          return { title: best.title, author: (best.authors || []).join(", "), isbn: (ids.find(x => x.type === "ISBN_13") || ids[0] || {}).identifier || "", source: "Google Books", lang: best.language || "" };
         }
       }
     } catch(_){}
@@ -1152,7 +1152,7 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
       const r = await fetch("https://openlibrary.org/search.json?q=" + encodeURIComponent(q) + "&limit=5&fields=title,author_name,language", { signal });
       if (r.ok){
         const best = pick((await r.json()).docs || [], d => d.title, d => (d.author_name || []).join(" "), d => (d.language || []).includes("de") ? 0.15 : 0);
-        if (best) return { title: best.title, author: (best.author_name || []).join(", "), isbn: "", source: "Open Library" };
+        if (best) return { title: best.title, author: (best.author_name || []).join(", "), isbn: "", source: "Open Library", lang: (best.language || []).includes("de") ? "de" : ((best.language || [])[0] || "") };
       }
     } catch(_){}
     return null;
@@ -1793,13 +1793,17 @@ Lies den sichtbaren Text sehr genau Buchstabe für Buchstabe (Titel, Untertitel,
 Antworte nur mit JSON: {"isFrontCover": true|false, "candidates": [{"title": string, "author": string|null, "isbn": string|null}]}
 Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": "9783150099001"}]}`;
 
-  // Manuell bestätigte Titel schützen: Wenn der bisherige Titel sich in den Buchdatenbanken
-  // bestätigen lässt, darf die Cover-Erkennung ihn nicht durch eine (evtl. übersetzte) Fassung ersetzen.
-  async function verifiedExistingTitle(b, signal){
+  // Titel-Schutz: Der bisherige Titel wird in den Buchdatenbanken gegenprüft. Lässt er sich als
+  // deutschsprachige Ausgabe bestätigen, darf ihn die Erkennung nicht durch eine anderssprachige
+  // (z. B. englische) Fassung ersetzen. Umgekehrt darf ein früher falsch übersetzter (englischer)
+  // Titel gerne durch die jetzt erkannte deutsche Fassung ersetzt werden.
+  async function titleGuard(b, newLang, signal){
     const t0 = b && typeof b.title === "string" ? b.title.trim() : "";
-    if (!t0 || !(b.titleAuto === false || b.detectedTitle)) return "";
+    if (!t0) return "";
     const v = await verifyMeta(t0, (b.author || ""), signal);
-    return v ? v.title.slice(0, 200) : "";
+    if (!v) return "";   // bisheriger Titel nicht bestätigt → Korrektur durch die Erkennung läuft normal
+    if (v.lang === "de" && newLang !== "de") return v.title.slice(0, 200);   // deutschen Titel schützen
+    return "";
   }
   async function goStep2(sel){
     let blob;
@@ -1819,21 +1823,22 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
     mk.ctl = new AbortController();
     try {
       const r = await sample.json(IDENT_PROMPT, { images: blob, modelTier: "default", signal: mk.ctl.signal });
-      const guard = await verifiedExistingTitle(b, mk.ctl ? mk.ctl.signal : undefined);   // manuell bestätigten Titel schützen
       const s = v => typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : "";
       const list = r && Array.isArray(r.candidates) ? r.candidates : [r];   // alte Ein-Kandidaten-Antwort weiter verstanden
-      let t = "", a = "", i = "", from = "";
+      let t = "", a = "", i = "", from = "", vlang = "";
       for (const c of list){
         const ct = s(c && c.title);
         if (!ct) continue;
         const ca = s(c && c.author), ci = s(c && c.isbn);
         const v = await verifyMeta(ct, ca, mk.ctl ? mk.ctl.signal : undefined);
+        vlang = v ? (v.lang || "") : "";
         t = v ? v.title.slice(0, 200) : ct;
         a = v && v.author ? v.author.slice(0, 200) : ca;
         i = ci || (v && v.isbn ? v.isbn : "");
         from = v ? v.source : "";
         break;
       }
+      const guard = await titleGuard(b, vlang, mk.ctl ? mk.ctl.signal : undefined);
       if (t) $("#mkTitle").value = guard || t;
       if (a) $("#mkAuthor").value = a;
       if (i) $("#mkIsbn").value = i;
@@ -1867,7 +1872,9 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
         msg.textContent = "Suche Titel und Autor in Buchdatenbanken …";
         const m = await lookupMeta(t0, a0, i0);
         if (m){
-          if (m.title) $("#mkTitle").value = m.title.slice(0, 200);
+          const guard = await titleGuard(b, m.lang || "de", undefined);   // deutschen Titel auch ohne Cover schützen
+          if (guard) $("#mkTitle").value = guard;
+          else if (m.title) $("#mkTitle").value = m.title.slice(0, 200);
           if (m.author) $("#mkAuthor").value = m.author.slice(0, 200);
           msg.textContent = "Gefunden in " + (m.cover ? "den Buchdatenbanken" : "den Buchdatenbanken") + " – prüf die Angaben und speichere.";
         } else {
@@ -1885,20 +1892,21 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
       const src = hasImage(b) ? srcOf(b) : photoSrc(b);
       const blob = await (await fetch(src)).blob();
       const r = await sample.json(CHECK_PROMPT, { images: blob, modelTier: "default", signal: mk.ctl.signal });
-      const guard = await verifiedExistingTitle(b, mk.ctl ? mk.ctl.signal : undefined);   // manuell bestätigten Titel schützen
       const s = v => typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : "";
       const list = r && Array.isArray(r.candidates) ? r.candidates : [r];
-      let t = "", a = "", i = "", from = "";
+      let t = "", a = "", i = "", from = "", vlang = "";
       for (const c of list){
         const ct = s(c && c.title);
         if (!ct) continue;
         const v = await verifyMeta(ct, s(c && c.author), mk.ctl ? mk.ctl.signal : undefined);
+        vlang = v ? (v.lang || "") : "";
         t = v ? v.title.slice(0, 200) : ct;
         a = v && v.author ? v.author.slice(0, 200) : s(c && c.author);
         i = v && v.isbn ? v.isbn : "";
         from = v ? v.source : "";
         break;
       }
+      const guard = await titleGuard(b, vlang, mk.ctl ? mk.ctl.signal : undefined);
       if (t) $("#mkTitle").value = guard || t;
       if (a) $("#mkAuthor").value = a;
       if (i) $("#mkIsbn").value = i;
@@ -2722,7 +2730,7 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
           const v = it.volumeInfo, il = v.imageLinks || {};
           let cu = il.thumbnail || il.smallThumbnail || "";
           if (cu) cu = cu.replace(/^http:/, "https:").replace(/&edge=curl/, "").replace(/zoom=1/, "zoom=2");
-          return { title: v.title || "", author: (v.authors || []).join(", "), cover: cu };
+          return { title: v.title || "", author: (v.authors || []).join(", "), cover: cu, lang: v.language || "" };
         }
       }
     } catch(_){}
@@ -2731,7 +2739,7 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
       if (r.ok){
         const ds = ((await r.json()).docs || []).filter(d => d.title);
         const d = ds.find(x => (x.language || []).includes("de")) || ds[0];   // deutschsprachige Ausgabe bevorzugen
-        if (d) return { title: d.title || "", author: (d.author_name || []).join(", "), cover: d.cover_i ? "https://covers.openlibrary.org/b/id/" + d.cover_i + "-L.jpg" : "" };
+        if (d) return { title: d.title || "", author: (d.author_name || []).join(", "), cover: d.cover_i ? "https://covers.openlibrary.org/b/id/" + d.cover_i + "-L.jpg" : "", lang: (d.language || []).includes("de") ? "de" : ((d.language || [])[0] || "") };
       }
     } catch(_){}
     return null;
