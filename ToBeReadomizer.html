@@ -804,7 +804,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.38.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.39.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -1108,7 +1108,7 @@
   let sample = null, checking = false;
   const CHECK_PROMPT = `Du siehst ein Bild, das als Buch in eine Bibliothek eingepflegt wurde.
 1. Ist es das Frontcover eines Buches (Vorderseite mit Titel/Gestaltung, frontal fotografiert oder gescannt)? Buchrücken, Rückseite, Innenseiten, ein Regal mit vielen Büchern, Fotos ohne Buch oder ein Buch, das nur klein im Bild ist, gelten NICHT als Cover.
-2. Welches Buch ist es? Lies den sichtbaren Text sehr genau Buchstabe für Buchstabe (Titel, Untertitel, Autor, Verlag, ISBN, Reihe) und achte auf Groß-/Kleinschreibung und Umlaute. Deutsche Ausgaben sind am wahrscheinlichsten. Gib bis zu 3 Kandidaten an, den wahrscheinlichsten zuerst. Rate nicht: nimm nur Text, den du auf dem Bild tatsächlich lesen kannst; wenn nichts lesbar ist, bleibt die Liste leer.
+2. Welches Buch ist es? Lies den sichtbaren Text sehr genau Buchstabe für Buchstabe (Titel, Untertitel, Autor, Verlag, ISBN, Reihe) und achte auf Groß-/Kleinschreibung und Umlaute. Deutsche Ausgaben sind am wahrscheinlichsten. Übersetze den Titel niemals: gib ihn genau in der Sprache der Ausgabe wieder – deutschsprachige Bücher bekommen ihren deutschen Titel (z. B. „Der Process“, niemals „The Trial“). Gib bis zu 3 Kandidaten an, den wahrscheinlichsten zuerst. Rate nicht: nimm nur Text, den du auf dem Bild tatsächlich lesen kannst; wenn nichts lesbar ist, bleibt die Liste leer.
 Antworte nur mit JSON: {"isCover": true|false, "candidates": [{"title": string, "author": string|null}]}
 Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "Franz Kafka"}, {"title": "Der Prozess", "author": "Franz Kafka"}]}`;
 
@@ -1127,13 +1127,13 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
   async function verifyMeta(t, a, signal){
     if (!t || !t.trim()) return null;
     const q = [t, a].filter(Boolean).join(" ");
-    const pick = (arr, getT, getA) => {
+    const pick = (arr, getT, getA, bonus) => {
       let best = null, bs = 0;
       (arr || []).forEach(x => {
         const ti = getT(x); if (!ti) return;
         const ts = tokenHit(t, ti); if (!ts) return;
         const as = a && getA(x) ? tokenHit(a, getA(x)) : 1;
-        const sc = ts * 0.8 + as * 0.2;
+        const sc = ts * 0.8 + as * 0.2 + (bonus ? bonus(x) : 0);   // deutschsprachige Ausgaben bevorzugen
         if (sc > bs){ bs = sc; best = x; }
       });
       return best && bs >= 0.55 ? best : null;
@@ -1141,7 +1141,7 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
     try {
       const r = await fetch("https://www.googleapis.com/books/v1/volumes?q=" + encodeURIComponent(q) + "&country=DE&maxResults=5", { signal });
       if (r.ok){
-        const best = pick(((await r.json()).items || []).map(it => (it && it.volumeInfo) || {}), v => v.title, v => (v.authors || []).join(" "));
+        const best = pick(((await r.json()).items || []).map(it => (it && it.volumeInfo) || {}), v => v.title, v => (v.authors || []).join(" "), v => v.language === "de" ? 0.15 : 0);
         if (best){
           const ids = best.industryIdentifiers || [];
           return { title: best.title, author: (best.authors || []).join(", "), isbn: (ids.find(x => x.type === "ISBN_13") || ids[0] || {}).identifier || "", source: "Google Books" };
@@ -1149,9 +1149,9 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
       }
     } catch(_){}
     try {
-      const r = await fetch("https://openlibrary.org/search.json?q=" + encodeURIComponent(q) + "&limit=5&fields=title,author_name", { signal });
+      const r = await fetch("https://openlibrary.org/search.json?q=" + encodeURIComponent(q) + "&limit=5&fields=title,author_name,language", { signal });
       if (r.ok){
-        const best = pick((await r.json()).docs || [], d => d.title, d => (d.author_name || []).join(" "));
+        const best = pick((await r.json()).docs || [], d => d.title, d => (d.author_name || []).join(" "), d => (d.language || []).includes("de") ? 0.15 : 0);
         if (best) return { title: best.title, author: (best.author_name || []).join(", "), isbn: "", source: "Open Library" };
       }
     } catch(_){}
@@ -1789,7 +1789,7 @@ Antworte nur mit JSON: {"covers": [{"url": "https://...", "source": "Name der Qu
   });
 
   const IDENT_PROMPT = `Das Bild ist ein Ausschnitt, auf dem jemand ein bestimmtes Buch markiert hat. Welches Buch ist es?
-Lies den sichtbaren Text sehr genau Buchstabe für Buchstabe (Titel, Untertitel, Autor, Verlag, ISBN, Reihe) und achte auf Groß-/Kleinschreibung und Umlaute. Deutsche Ausgaben sind am wahrscheinlichsten. Gib bis zu 3 Kandidaten an, den wahrscheinlichsten zuerst. Erfinde nichts: nimm nur Text, den du auf dem Bild tatsächlich lesen kannst.
+Lies den sichtbaren Text sehr genau Buchstabe für Buchstabe (Titel, Untertitel, Autor, Verlag, ISBN, Reihe) und achte auf Groß-/Kleinschreibung und Umlaute. Deutsche Ausgaben sind am wahrscheinlichsten. Übersetze den Titel niemals: gib ihn genau in der Sprache der Ausgabe wieder – deutschsprachige Bücher bekommen ihren deutschen Titel (z. B. „Die Verwandlung“, niemals „The Metamorphosis“). Gib bis zu 3 Kandidaten an, den wahrscheinlichsten zuerst. Erfinde nichts: nimm nur Text, den du auf dem Bild tatsächlich lesen kannst.
 Antworte nur mit JSON: {"isFrontCover": true|false, "candidates": [{"title": string, "author": string|null, "isbn": string|null}]}
 Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": "9783150099001"}]}`;
 
@@ -2706,7 +2706,8 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
       const r = await fetch("https://www.googleapis.com/books/v1/volumes?q=" + encodeURIComponent(q) + "&country=DE&maxResults=5");
       if (r.ok){
         const j = await r.json();
-        const it = (j.items || []).find(x => x.volumeInfo);
+        const vis = (j.items || []).map(x => x && x.volumeInfo).filter(v => v && v.title);
+        const it = (x => x ? { volumeInfo: x } : null)(vis.find(v => v.language === "de") || vis[0]);   // deutschsprachige Ausgabe bevorzugen
         if (it){
           const v = it.volumeInfo, il = v.imageLinks || {};
           let cu = il.thumbnail || il.smallThumbnail || "";
@@ -2716,9 +2717,10 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
       }
     } catch(_){}
     try {
-      const r = await fetch("https://openlibrary.org/search.json?q=" + encodeURIComponent(q) + "&limit=1&fields=title,author_name,cover_i");
+      const r = await fetch("https://openlibrary.org/search.json?q=" + encodeURIComponent(q) + "&limit=3&fields=title,author_name,language,cover_i");
       if (r.ok){
-        const d = ((await r.json()).docs || [])[0];
+        const ds = ((await r.json()).docs || []).filter(d => d.title);
+        const d = ds.find(x => (x.language || []).includes("de")) || ds[0];   // deutschsprachige Ausgabe bevorzugen
         if (d) return { title: d.title || "", author: (d.author_name || []).join(", "), cover: d.cover_i ? "https://covers.openlibrary.org/b/id/" + d.cover_i + "-L.jpg" : "" };
       }
     } catch(_){}
@@ -2783,7 +2785,7 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
   // KI liest die verlinkte Seite wirklich aus (url_context auf Googles Servern):
   // Titel, Autor, ISBN und Cover-URLs kommen direkt von der Seite, die der Nutzer eingefügt hat.
   const URL_PROMPT = u => `Lies die Webseite ${u} und finde heraus, welches Buch dort beschrieben wird (Produktseite, Verlagsseite, Wikipedia-Artikel, Blog o. Ä.).
-Ermittle den vollständigen Titel, die Autorin oder den Autor und die ISBN (falls angegeben). Deutsche Ausgabe bevorzugen.
+Ermittle den vollständigen Titel, die Autorin oder den Autor und die ISBN (falls angegeben). Deutsche Ausgabe bevorzugen. Übersetze den Titel niemals: gib ihn genau in der Sprache der Ausgabe wieder – deutschsprachige Bücher mit ihrem deutschen Titel (z. B. „Der Process“, niemals „The Trial“).
 Gib zusätzlich bis zu 3 direkte Bild-URLs des Frontcovers an (jpg, png oder webp, möglichst hochauflösend, nur das Frontcover, keine Regal- oder Detailaufnahmen), bevorzugt von derselben Seite oder deren Bildquellen.
 Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": string|null, "covers": [{"url": "https://...", "source": "Name der Quelle"}]}`;
   // Titel & Autor neu erkennen (manuelles Anlegen): Link/ISBN erneut auswerten, Felder füllen –
