@@ -802,7 +802,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.33.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.34.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -904,10 +904,12 @@
     b.url = typeof x.cover === "string" ? x.cover : "";
     b.assetId = "";
     b.tags = [];
-    (Array.isArray(x.tags) ? x.tags : []).forEach((t, i) => {
-      const tag = { id: d.id + "_" + i, name: (t && t.n) || "", hue: Number(t && t.h) || 262 };
-      if (!tags.some(z => z.id === tag.id)) tags.push(tag);
-      b.tags.push(tag.id);
+    (Array.isArray(x.tags) ? x.tags : []).forEach(t => {
+      const name = (t && t.n) || "";
+      if (!name) return;
+      const tid = "syn_" + name.toLowerCase().trim();   // gleiche Kategorie = gleicher Eintrag, keine Duplikate im Filter
+      if (!tags.some(z => z.id === tid)) tags.push({ id: tid, name, hue: Number(t && t.h) || 262 });
+      b.tags.push(tid);
     });
     return b;
   }
@@ -1034,7 +1036,7 @@
     const keys = [...groups.keys()];
     const ordKey = k => authorKey(k) || "\uffff";          // "Ohne Autor" immer zuletzt
     if (sortBy === "rating" || sortBy === "stars"){
-      const gAvg = k => { const rated = groups.get(k).filter(hasRating); return rated.length ? rated.reduce((s,b) => s + ratingSum(b.rating), 0) / rated.length : null; };
+      const gAvg = k => { const rated = groups.get(k).filter(hasRating); return rated.length ? rated.reduce((s,b) => s + bookStars(b), 0) / rated.length : null; };
       const dir = sortDir === "asc" ? 1 : -1;
       keys.sort((x, y) => { const ax = gAvg(x), ay = gAvg(y);
         if (ax == null && ay == null) return coll.compare(ordKey(x), ordKey(y));
@@ -3055,6 +3057,8 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
       libTab = "read";
       try { localStorage.setItem("tbr-tab", libTab); } catch(_){}
       document.querySelectorAll("#libTabs [data-tab]").forEach(t => { if (t.dataset.tab !== "read") t.hidden = true; });
+      const sStars = document.querySelector('#sortbar [data-sort="stars"]');
+      if (sStars) sStars.hidden = true;   // Lesemodus: „Bewertung“ sortiert bereits nach Gesamtwert, „Sterne“ wäre doppelt
     }
     if (canWrite) { try { sample = await claude.use("sample"); const l = sample && await sample.limits(); if (!l || !l.images) sample = null; } catch(_){ sample = null; } }
     if (canWrite && !sample){ const n = $("#aiNote"); if (n) n.textContent = "Die KI-Erkennung ist aus – kein Gemini-Schlüssel gefunden. Bücher werden mit dem Dateinamen benannt."; }
