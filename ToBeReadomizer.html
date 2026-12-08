@@ -803,7 +803,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.36.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.37.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -1481,7 +1481,7 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
     mk.book = b; mk.sel = null; mk.crop = null; mk.edit = false; mk.aiReject = new Set(); mk.links = (b.links || []).slice(); renderLinks(); mk.tags = bookTags(b).slice(); renderTagPick();
     mk.rating = Object.assign({}, b.rating || {}); renderRate();
     $("#mkEditRow").hidden = true;
-    $("#mkReID").hidden = !(sample && (hasImage(b) || b.photoAssetId));
+    $("#mkReID").hidden = !sample;   // auch ohne Cover sichtbar: dann wird Titel/Autor über Buchdatenbanken vervollständigt
     $("#mkBack").textContent = "Neu markieren"; $("#mkBack").hidden = false; $("#mkTitleOnly").hidden = false;
     setAiAvailable();
     $("#mkImg").src = b.photoAssetId ? photoSrc(b) : srcOf(b);
@@ -1513,7 +1513,7 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
     $("#mkRead").textContent = isRead(b) ? "Zurück in den Pool" : "Gelesen";
     mk.rating = Object.assign({}, b.rating || {}); renderRate();
     $("#mkEditRow").hidden = false; $("#mkTitleOnly").hidden = true;
-    $("#mkReID").hidden = !(sample && (hasImage(b) || b.photoAssetId));
+    $("#mkReID").hidden = !sample;   // auch ohne Cover sichtbar: dann wird Titel/Autor über Buchdatenbanken vervollständigt
     setAiAvailable();
     $("#mkHead").textContent = "Buch bearbeiten";
     $("#mkStep1").hidden = true; $("#mkStep2").hidden = false;
@@ -1840,13 +1840,32 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
   $("#mkGo").addEventListener("click", () => goStep2(mk.sel));
   $("#mkAll").addEventListener("click", () => goStep2(null));
   $("#mkBack").addEventListener("click", () => { if (mk.ctl) mk.ctl.abort(); $("#mkStep1").hidden = false; $("#mkStep2").hidden = true; $("#mkHead").textContent = "Buch markieren"; });
-  // Erkennung neu starten: das aktuelle Cover wird erneut von der KI gelesen (mit Online-Abgleich)
+  // Erkennung neu starten: mit Cover liest die KI das Cover erneut (mit Online-Abgleich),
+  // ohne Cover werden Titel/Autor anhand der Eingaben in Buchdatenbanken vervollständigt.
   $("#mkReID").addEventListener("click", async () => {
     const b = mk.book;
     if (!sample || !b){ toast("Die KI ist gerade nicht verfügbar."); return; }
-    if (!hasImage(b) && !b.photoAssetId){ toast("Es gibt kein Bild zum Erkennen."); return; }
     const msg = $("#mkMsg"), btn = $("#mkReID");
     btn.disabled = true;
+    if (!hasImage(b) && !b.photoAssetId){
+      // Kein Cover: Daten anhand von Titel/ISBN in Buchdatenbanken nachschlagen
+      try {
+        const t0 = $("#mkTitle").value.trim(), a0 = $("#mkAuthor").value.trim(), i0 = $("#mkIsbn").value.replace(/[^0-9Xx]/g, "");
+        if (!t0 && !i0){ msg.textContent = ""; toast("Bitte erst einen Titel oder eine ISBN eingeben."); return; }
+        msg.textContent = "Suche Titel und Autor in Buchdatenbanken …";
+        const m = await lookupMeta(t0, a0, i0);
+        if (m){
+          if (m.title) $("#mkTitle").value = m.title.slice(0, 200);
+          if (m.author) $("#mkAuthor").value = m.author.slice(0, 200);
+          msg.textContent = "Gefunden in " + (m.cover ? "den Buchdatenbanken" : "den Buchdatenbanken") + " – prüf die Angaben und speichere.";
+        } else {
+          msg.textContent = "Nichts gefunden – die Angaben bleiben unverändert.";
+        }
+      } catch(e){
+        msg.textContent = "Suche nicht möglich (" + ((e && e.code) || "unbekannt") + ") – die Angaben bleiben unverändert.";
+      } finally { btn.disabled = false; }
+      return;
+    }
     msg.textContent = "Die KI liest das Cover neu …";
     if (mk.ctl) mk.ctl.abort();
     mk.ctl = new AbortController();
