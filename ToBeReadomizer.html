@@ -804,7 +804,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.40.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.41.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -1793,6 +1793,14 @@ Lies den sichtbaren Text sehr genau Buchstabe für Buchstabe (Titel, Untertitel,
 Antworte nur mit JSON: {"isFrontCover": true|false, "candidates": [{"title": string, "author": string|null, "isbn": string|null}]}
 Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "author": "Franz Kafka", "isbn": "9783150099001"}]}`;
 
+  // Manuell bestätigte Titel schützen: Wenn der bisherige Titel sich in den Buchdatenbanken
+  // bestätigen lässt, darf die Cover-Erkennung ihn nicht durch eine (evtl. übersetzte) Fassung ersetzen.
+  async function verifiedExistingTitle(b, signal){
+    const t0 = b && typeof b.title === "string" ? b.title.trim() : "";
+    if (!t0 || !(b.titleAuto === false || b.detectedTitle)) return "";
+    const v = await verifyMeta(t0, (b.author || ""), signal);
+    return v ? v.title.slice(0, 200) : "";
+  }
   async function goStep2(sel){
     let blob;
     try { blob = await cropBlob(sel); } catch(_){ toast("Ausschnitt konnte nicht erstellt werden."); return; }
@@ -1811,6 +1819,7 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
     mk.ctl = new AbortController();
     try {
       const r = await sample.json(IDENT_PROMPT, { images: blob, modelTier: "default", signal: mk.ctl.signal });
+      const guard = await verifiedExistingTitle(b, mk.ctl ? mk.ctl.signal : undefined);   // manuell bestätigten Titel schützen
       const s = v => typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : "";
       const list = r && Array.isArray(r.candidates) ? r.candidates : [r];   // alte Ein-Kandidaten-Antwort weiter verstanden
       let t = "", a = "", i = "", from = "";
@@ -1825,7 +1834,7 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
         from = v ? v.source : "";
         break;
       }
-      if (t) $("#mkTitle").value = t;
+      if (t) $("#mkTitle").value = guard || t;
       if (a) $("#mkAuthor").value = a;
       if (i) $("#mkIsbn").value = i;
       updateLinks();
@@ -1876,6 +1885,7 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
       const src = hasImage(b) ? srcOf(b) : photoSrc(b);
       const blob = await (await fetch(src)).blob();
       const r = await sample.json(CHECK_PROMPT, { images: blob, modelTier: "default", signal: mk.ctl.signal });
+      const guard = await verifiedExistingTitle(b, mk.ctl ? mk.ctl.signal : undefined);   // manuell bestätigten Titel schützen
       const s = v => typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : "";
       const list = r && Array.isArray(r.candidates) ? r.candidates : [r];
       let t = "", a = "", i = "", from = "";
@@ -1889,7 +1899,7 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
         from = v ? v.source : "";
         break;
       }
-      if (t) $("#mkTitle").value = t;
+      if (t) $("#mkTitle").value = guard || t;
       if (a) $("#mkAuthor").value = a;
       if (i) $("#mkIsbn").value = i;
       msg.textContent = t
