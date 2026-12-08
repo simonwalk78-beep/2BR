@@ -774,6 +774,7 @@
         <label><span>Link</span><input id="maUrl" type="url" inputmode="url" placeholder="https://… optional"></label>
       </div>
       <button class="pill prominent" id="maGo" style="width:100%;height:52px;border-radius:16px;margin-top:12px">Buch anlegen – Daten &amp; Cover automatisch suchen</button>
+      <button class="pill" id="maDetect" style="width:100%;height:44px;border-radius:14px;margin-top:8px"><span class="msr" aria-hidden="true">document_scanner</span>Titel &amp; Autor neu erkennen</button>
       <p class="note" id="maMsg" style="margin:8px 0 0"></p>
     </div>
   </div>
@@ -802,7 +803,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.35.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.36.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -2750,6 +2751,61 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
 Ermittle den vollständigen Titel, die Autorin oder den Autor und die ISBN (falls angegeben). Deutsche Ausgabe bevorzugen.
 Gib zusätzlich bis zu 3 direkte Bild-URLs des Frontcovers an (jpg, png oder webp, möglichst hochauflösend, nur das Frontcover, keine Regal- oder Detailaufnahmen), bevorzugt von derselben Seite oder deren Bildquellen.
 Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": string|null, "covers": [{"url": "https://...", "source": "Name der Quelle"}]}`;
+  // Titel & Autor neu erkennen (manuelles Anlegen): Link/ISBN erneut auswerten, Felder füllen –
+  // ohne das Buch anzulegen und ohne das Cover anzufassen.
+  $("#maDetect").addEventListener("click", async () => {
+    if (!db || !assets){ toast("Hier geht das gerade nicht."); return; }
+    const url = normalizeUrl($("#maUrl").value);
+    const t0 = $("#maTitle").value.trim(), a = $("#maAuthor").value.trim();
+    let isbn = $("#maIsbn").value.replace(/[^0-9Xx]/g, "");
+    if (!url && !t0 && !isbn){ toast("Bitte erst einen Link, Titel oder eine ISBN eingeben."); return; }
+    const msg = $("#maMsg"), btn = $("#maDetect"); btn.disabled = true;
+    try {
+      let t = "", author = a, via = "";
+      if (url){
+        let m = null, kiOk = false;
+        if (sample && sample.readUrl){
+          try {
+            msg.textContent = "Die KI liest die verlinkte Seite …";
+            const r = await sample.readUrl(URL_PROMPT(url), {});
+            const s = v => typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : "";
+            const rt = s(r && r.title), ra = s(r && r.author), ri = s(r && r.isbn);
+            if (rt){ m = { title: rt, author: ra, isbn: ri }; kiOk = true; }
+          } catch(err){
+            msg.textContent = err && err.code === "quota"
+              ? "KI-Kontingent für heute aufgebraucht – suche in Buchdatenbanken …"
+              : "Seite konnte nicht gelesen werden – suche in Buchdatenbanken …";
+          }
+        }
+        if (!m) m = await metaFromUrl(url);
+        if (m){
+          if (m.title) t = m.title;
+          if (!author && m.author) author = m.author;
+          if (!isbn && m.isbn) isbn = m.isbn.replace(/[^0-9Xx]/g, "");
+          if (t) via = kiOk ? (m.__via === "search" ? "per KI-Websuche gefunden" : "von der verlinkten Seite gelesen") : "über den Link ermittelt";
+        }
+      }
+      if (!t || !author){
+        const m = await lookupMeta(t || t0, a, isbn);
+        if (m){
+          if (m.title && (!t || via)) t = m.title;
+          if (!author && m.author) author = m.author;
+          if (!isbn && m.isbn) isbn = m.isbn.replace(/[^0-9Xx]/g, "");
+          if (!via && m.title) via = "über Google Books/Open Library gefunden";
+        }
+      }
+      if (t) $("#maTitle").value = t;
+      if (author) $("#maAuthor").value = author;
+      if (isbn) $("#maIsbn").value = isbn;
+      msg.textContent = (t || author)
+        ? "Erkannt: „" + (t || "?") + "“" + (author ? " – " + author : "") + (via ? " (" + via + ")" : "") + ". Bitte prüfen, dann „Buch anlegen“."
+        : "Nichts gefunden – bitte Titel/Autor von Hand eintragen.";
+    } catch(err){
+      msg.textContent = "";
+      toast("Erkennen hat nicht geklappt" + (err && (err.code || err.message) ? " (" + (err.code || err.message) + ")" : "") + ".");
+    } finally { btn.disabled = false; }
+  });
+
   $("#maGo").addEventListener("click", async () => {
     if (!db || !assets){ toast("Hier geht das gerade nicht."); return; }
     const t0 = $("#maTitle").value.trim(), a = $("#maAuthor").value.trim();
