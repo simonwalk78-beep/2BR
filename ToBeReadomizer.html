@@ -804,7 +804,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.39.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.40.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -2822,10 +2822,10 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
           if (t) via = kiOk ? (m.__via === "search" ? "per KI-Websuche gefunden" : "von der verlinkten Seite gelesen") : "über den Link ermittelt";
         }
       }
-      if (!t || !author){
+      if (!t || !author || isbn){
         const m = await lookupMeta(t || t0, a, isbn);
         if (m){
-          if (m.title && (!t || via)) t = m.title;
+          if (m.title && (!t || via || isbn)) t = m.title;   // kanonischen Titel aus der Datenbank bevorzugen (deutsche Ausgabe)
           if (!author && m.author) author = m.author;
           if (!isbn && m.isbn) isbn = m.isbn.replace(/[^0-9Xx]/g, "");
           if (!via && m.title) via = "über Google Books/Open Library gefunden";
@@ -2866,7 +2866,10 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
             const rc = (r && Array.isArray(r.covers) ? r.covers : [])
               .map(c => typeof c === "string" ? c : (c && c.url))
               .filter(u => u && /^https?:\/\//i.test(u));
-            if (rt){ m = { title: rt, author: ra, isbn: ri, covers: rc }; kiOk = true; }
+            if (rt){
+              m = { title: rt, author: ra, isbn: ri, covers: rc }; kiOk = true;
+              if (ri) slugTitle = true;   // ISBN vorhanden → kanonischen Titel aus der Datenbank holen (deutsche Ausgabe)
+            }
           } catch(err){
             msg.textContent = err && err.code === "quota"
               ? "KI-Kontingent für heute aufgebraucht – suche in Buchdatenbanken …"
@@ -2886,7 +2889,7 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
           }
         }
       }
-      if (!author || !coverUrls.length){
+      if (!author || !coverUrls.length || isbn){
         const m = await lookupMeta(t, a, isbn);
         if (m){
           if ((!t || slugTitle) && m.title){ t = m.title; slugTitle = false; }   // kanonischen Titel aus der Datenbank dem URL-Rätsel vorziehen
