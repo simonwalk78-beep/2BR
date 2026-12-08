@@ -701,6 +701,7 @@
           <a class="pill tint" id="mkOL" href="#" target="_blank" rel="noopener">Open Library ↗</a>
           <a class="pill tint" id="mkG" href="#" target="_blank" rel="noopener">Google Bilder ↗</a>
           <label class="pill"><span class="msr" aria-hidden="true">add_photo_alternate</span>Hochladen<input type="file" id="mkFile" accept="image/*"></label>
+          <button class="pill" id="mkDelCover" hidden><span class="msr" aria-hidden="true">delete</span>Cover entfernen</button>
         </div>
         <div class="mkai" id="mkAIres" hidden></div>
         <div class="paste" id="mkPaste" contenteditable="true" aria-label="Einfügen" spellcheck="false" autocorrect="off" data-ph="Kopiertes Bild hier einfügen (tippen, lange drücken)"></div>
@@ -803,7 +804,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.37.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.38.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -1482,6 +1483,7 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
     mk.rating = Object.assign({}, b.rating || {}); renderRate();
     $("#mkEditRow").hidden = true;
     $("#mkReID").hidden = !sample;   // auch ohne Cover sichtbar: dann wird Titel/Autor über Buchdatenbanken vervollständigt
+    $("#mkDelCover").hidden = true;   // im Markier-Ablauf kein Entfernen
     $("#mkBack").textContent = "Neu markieren"; $("#mkBack").hidden = false; $("#mkTitleOnly").hidden = false;
     setAiAvailable();
     $("#mkImg").src = b.photoAssetId ? photoSrc(b) : srcOf(b);
@@ -1514,6 +1516,7 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
     mk.rating = Object.assign({}, b.rating || {}); renderRate();
     $("#mkEditRow").hidden = false; $("#mkTitleOnly").hidden = true;
     $("#mkReID").hidden = !sample;   // auch ohne Cover sichtbar: dann wird Titel/Autor über Buchdatenbanken vervollständigt
+    $("#mkDelCover").hidden = !hasImage(b);   // Cover entfernen nur anbieten, wenn eins da ist
     setAiAvailable();
     $("#mkHead").textContent = "Buch bearbeiten";
     $("#mkStep1").hidden = true; $("#mkStep2").hidden = false;
@@ -1898,6 +1901,19 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
         ? "Das kostenlose Gemini-Kontingent ist für heute aufgebraucht – bitte morgen nochmal versuchen."
         : "Erkennung nicht möglich (" + ((e && e.code) || "unbekannt") + ") – die Angaben bleiben unverändert.";
     } finally { mk.ctl = null; btn.disabled = false; }
+  });
+
+  // Cover ersatzlos entfernen: das Buch läuft dann mit Platzhalter-Cover; das fürs Nachmarkieren
+  // aufbewahrte Originalfoto bleibt im Editor erhalten, Leser sehen danach gar kein Bild mehr.
+  $("#mkDelCover").addEventListener("click", () => {
+    const b = mk.book;
+    if (!b || !canWrite) return;
+    mkSave(async () => {
+      await db.collection("books").doc(b.id).update({ assetId: "", url: "", isCover: false });
+      b.assetId = ""; b.url = ""; b.isCover = false;
+      $("#mkImg").src = b.photoAssetId ? photoSrc(b) : srcOf(b);
+      $("#mkDelCover").hidden = true;
+    }, "Cover entfernt.");
   });
 
   function mkFields(){
