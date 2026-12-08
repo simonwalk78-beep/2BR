@@ -802,7 +802,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.32.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.33.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -3230,6 +3230,7 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
         collection(name){
           const col = collection(fdb, name);
           return {
+            onSnapshot(cb, err){ return onSnapshot(col, snap => cb(snap), err || (() => {})); },
             orderBy(field, dir){
               const q = query(col, fsOrderBy(field, dir || "asc"));
               return { onSnapshot(cb, err){ return onSnapshot(q, snap => cb(snap), err || (() => {})); } };
