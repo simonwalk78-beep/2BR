@@ -804,7 +804,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.45.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.46.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -986,6 +986,7 @@
     $("#stags").innerHTML = b ? bookTags(b).map(id => tagChip(tagById(id))).join("") : "";
     $("#srate").innerHTML = b ? starsHtmlOf(b) : "";
     const nc = $("#nocover");
+    if (!canWrite){ nc.hidden = true; return; }   // Lesemodus: keine Cover-Aufforderung und keine Such-/Upload-Funktionen
     if (!b || (b.isCover !== false && hasImage(b))){ nc.hidden = true; return; }
     const q = [b.detectedTitle || b.title, b.author].filter(Boolean).join(" ");
     $("#ncMark").hidden = !canWrite || !hasImage(b);
