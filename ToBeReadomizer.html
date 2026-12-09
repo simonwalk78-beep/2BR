@@ -804,7 +804,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.43.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.44.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -1124,6 +1124,7 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
     let hit = 0; N.forEach(t => { if (H.has(t)) hit++; });
     return hit / N.length;
   }
+  let gb429 = false;   // Google Books drosselt gerade (HTTP 429) → weitere GB-Anfragen dieser Sitzung überspringen
   async function verifyMeta(t, a, signal){
     if (!t || !t.trim()) return null;
     const q = [t, a].filter(Boolean).join(" ");
@@ -1139,30 +1140,36 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
       return best && bs >= 0.55 ? best : null;
     };
     try {   // 1. Versuch: gezielt deutschsprachige Ausgaben (deutscher Titel → deutscher Treffer)
-      const r = await fetch("https://www.googleapis.com/books/v1/volumes?q=" + encodeURIComponent(q) + "&country=DE&langRestrict=de&maxResults=5", { signal });
-      if (r.ok){
-        const best = pick(((await r.json()).items || []).map(it => (it && it.volumeInfo) || {}), v => v.title, v => (v.authors || []).join(" "), null);
-        if (best){
-          const ids = best.industryIdentifiers || [];
-          return { title: best.title, author: (best.authors || []).join(", "), isbn: (ids.find(x => x.type === "ISBN_13") || ids[0] || {}).identifier || "", source: "Google Books", lang: "de" };
+      if (!gb429){
+        const r = await fetch("https://www.googleapis.com/books/v1/volumes?q=" + encodeURIComponent(q) + "&country=DE&langRestrict=de&maxResults=5", { signal });
+        if (r.status === 429) gb429 = true;   // Google Books drosselt → weitere GB-Anfragen der Sitzung überspringen
+        else if (r.ok){
+          const best = pick(((await r.json()).items || []).map(it => (it && it.volumeInfo) || {}), v => v.title, v => (v.authors || []).join(" "), null);
+          if (best){
+            const ids = best.industryIdentifiers || [];
+            return { title: best.title, author: (best.authors || []).join(", "), isbn: (ids.find(x => x.type === "ISBN_13") || ids[0] || {}).identifier || "", source: "Google Books", lang: "de" };
+          }
         }
       }
     } catch(_){}
     try {
-      const r = await fetch("https://www.googleapis.com/books/v1/volumes?q=" + encodeURIComponent(q) + "&country=DE&maxResults=5", { signal });
-      if (r.ok){
-        const best = pick(((await r.json()).items || []).map(it => (it && it.volumeInfo) || {}), v => v.title, v => (v.authors || []).join(" "), v => v.language === "de" ? 0.15 : 0);
-        if (best){
-          const ids = best.industryIdentifiers || [];
-          return { title: best.title, author: (best.authors || []).join(", "), isbn: (ids.find(x => x.type === "ISBN_13") || ids[0] || {}).identifier || "", source: "Google Books", lang: best.language || "" };
+      if (!gb429){
+        const r = await fetch("https://www.googleapis.com/books/v1/volumes?q=" + encodeURIComponent(q) + "&country=DE&maxResults=5", { signal });
+        if (r.status === 429) gb429 = true;
+        else if (r.ok){
+          const best = pick(((await r.json()).items || []).map(it => (it && it.volumeInfo) || {}), v => v.title, v => (v.authors || []).join(" "), v => v.language === "de" ? 0.15 : 0);
+          if (best){
+            const ids = best.industryIdentifiers || [];
+            return { title: best.title, author: (best.authors || []).join(", "), isbn: (ids.find(x => x.type === "ISBN_13") || ids[0] || {}).identifier || "", source: "Google Books", lang: best.language || "" };
+          }
         }
       }
     } catch(_){}
     try {
       const r = await fetch("https://openlibrary.org/search.json?q=" + encodeURIComponent(q) + "&limit=5&fields=title,author_name,language", { signal });
       if (r.ok){
-        const best = pick((await r.json()).docs || [], d => d.title, d => (d.author_name || []).join(" "), d => (d.language || []).includes("de") ? 0.15 : 0);
-        if (best) return { title: best.title, author: (best.author_name || []).join(", "), isbn: "", source: "Open Library", lang: (best.language || []).includes("de") ? "de" : ((best.language || [])[0] || "") };
+        const best = pick((await r.json()).docs || [], d => d.title, d => (d.author_name || []).join(" "), d => (d.language || []).some(x => ["de", "ger", "deu"].includes(x)) ? 0.15 : 0);
+        if (best) return { title: best.title, author: (best.author_name || []).join(", "), isbn: "", source: "Open Library", lang: (best.language || []).some(x => ["de", "ger", "deu"].includes(x)) ? "de" : ((best.language || [])[0] || "") };
       }
     } catch(_){}
     return null;
@@ -1810,10 +1817,12 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
   async function titleGuard(b, newLang, signal){
     const t0 = b && typeof b.title === "string" ? b.title.trim() : "";
     if (!t0) return "";
-    const v = await verifyMeta(t0, (b.author || ""), signal);
-    if (!v) return "";   // bisheriger Titel nicht bestätigt → Korrektur durch die Erkennung läuft normal
-    if (v.lang === "de" && newLang !== "de") return v.title.slice(0, 200);   // deutschen Titel schützen
-    return "";
+    if (newLang && newLang !== "de"){   // die Erkennung will einen NICHT-deutschen Titel einsetzen (z. B. englisches Cover gelesen)
+      const v = await verifyMeta(t0, (b.author || ""), signal);
+      if (v && v.lang !== "de") return "";   // bisheriger Titel ist selbst nicht deutsch → normale Korrektur erlauben
+      return t0.slice(0, 200);               // sonst schützen – auch wenn die Datenbanken gerade nicht antworten (z. B. HTTP 429)
+    }
+    return "";   // deutschsprachiger Ersatz → normale Korrektur
   }
   async function goStep2(sel){
     let blob;
@@ -1842,7 +1851,7 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
         const ca = s(c && c.author), ci = s(c && c.isbn);
         const v = await verifyMeta(ct, ca, mk.ctl ? mk.ctl.signal : undefined);
         vlang = v ? (v.lang || "") : "";
-        t = v ? v.title.slice(0, 200) : ct;
+        t = v ? v.title.slice(0, 200) : ((b.title || "").trim() ? "" : ct);   // ohne Datenbank-Bestätigung bestehenden Titel nicht überschreiben
         a = v && v.author ? v.author.slice(0, 200) : ca;
         i = ci || (v && v.isbn ? v.isbn : "");
         from = v ? v.source : "";
@@ -1910,7 +1919,7 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
         if (!ct) continue;
         const v = await verifyMeta(ct, s(c && c.author), mk.ctl ? mk.ctl.signal : undefined);
         vlang = v ? (v.lang || "") : "";
-        t = v ? v.title.slice(0, 200) : ct;
+        t = v ? v.title.slice(0, 200) : ((b.title || "").trim() ? "" : ct);   // ohne Datenbank-Bestätigung bestehenden Titel nicht überschreiben
         a = v && v.author ? v.author.slice(0, 200) : s(c && c.author);
         i = v && v.isbn ? v.isbn : "";
         from = v ? v.source : "";
@@ -2731,29 +2740,35 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
     const q = isbn ? "isbn:" + isbn : [t, a].filter(Boolean).join(" ");
     if (!q) return null;
     try {   // 1. Versuch: gezielt deutschsprachige Ausgaben
-      const r = await fetch("https://www.googleapis.com/books/v1/volumes?q=" + encodeURIComponent(q) + "&country=DE&langRestrict=de&maxResults=5");
-      if (r.ok){
-        const j = await r.json();
-        const v = ((j.items || []).map(x => x && x.volumeInfo).filter(z => z && z.title))[0];
-        if (v){
-          const il = v.imageLinks || {};
-          let cu = il.thumbnail || il.smallThumbnail || "";
-          if (cu) cu = cu.replace(/^http:/, "https:").replace(/&edge=curl/, "").replace(/zoom=1/, "zoom=2");
-          return { title: v.title || "", author: (v.authors || []).join(", "), cover: cu, lang: "de" };
+      if (!gb429){
+        const r = await fetch("https://www.googleapis.com/books/v1/volumes?q=" + encodeURIComponent(q) + "&country=DE&langRestrict=de&maxResults=5");
+        if (r.status === 429) gb429 = true;
+        else if (r.ok){
+          const j = await r.json();
+          const v = ((j.items || []).map(x => x && x.volumeInfo).filter(z => z && z.title))[0];
+          if (v){
+            const il = v.imageLinks || {};
+            let cu = il.thumbnail || il.smallThumbnail || "";
+            if (cu) cu = cu.replace(/^http:/, "https:").replace(/&edge=curl/, "").replace(/zoom=1/, "zoom=2");
+            return { title: v.title || "", author: (v.authors || []).join(", "), cover: cu, lang: "de" };
+          }
         }
       }
     } catch(_){}
     try {
-      const r = await fetch("https://www.googleapis.com/books/v1/volumes?q=" + encodeURIComponent(q) + "&country=DE&maxResults=5");
-      if (r.ok){
-        const j = await r.json();
-        const vis = (j.items || []).map(x => x && x.volumeInfo).filter(v => v && v.title);
-        const it = (x => x ? { volumeInfo: x } : null)(vis.find(v => v.language === "de") || vis[0]);   // deutschsprachige Ausgabe bevorzugen
-        if (it){
-          const v = it.volumeInfo, il = v.imageLinks || {};
-          let cu = il.thumbnail || il.smallThumbnail || "";
-          if (cu) cu = cu.replace(/^http:/, "https:").replace(/&edge=curl/, "").replace(/zoom=1/, "zoom=2");
-          return { title: v.title || "", author: (v.authors || []).join(", "), cover: cu, lang: v.language || "" };
+      if (!gb429){
+        const r = await fetch("https://www.googleapis.com/books/v1/volumes?q=" + encodeURIComponent(q) + "&country=DE&maxResults=5");
+        if (r.status === 429) gb429 = true;
+        else if (r.ok){
+          const j = await r.json();
+          const vis = (j.items || []).map(x => x && x.volumeInfo).filter(v => v && v.title);
+          const it = (x => x ? { volumeInfo: x } : null)(vis.find(v => v.language === "de") || vis[0]);   // deutschsprachige Ausgabe bevorzugen
+          if (it){
+            const v = it.volumeInfo, il = v.imageLinks || {};
+            let cu = il.thumbnail || il.smallThumbnail || "";
+            if (cu) cu = cu.replace(/^http:/, "https:").replace(/&edge=curl/, "").replace(/zoom=1/, "zoom=2");
+            return { title: v.title || "", author: (v.authors || []).join(", "), cover: cu, lang: v.language || "" };
+          }
         }
       }
     } catch(_){}
@@ -2761,8 +2776,8 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
       const r = await fetch("https://openlibrary.org/search.json?q=" + encodeURIComponent(q) + "&limit=3&fields=title,author_name,language,cover_i");
       if (r.ok){
         const ds = ((await r.json()).docs || []).filter(d => d.title);
-        const d = ds.find(x => (x.language || []).includes("de")) || ds[0];   // deutschsprachige Ausgabe bevorzugen
-        if (d) return { title: d.title || "", author: (d.author_name || []).join(", "), cover: d.cover_i ? "https://covers.openlibrary.org/b/id/" + d.cover_i + "-L.jpg" : "", lang: (d.language || []).includes("de") ? "de" : ((d.language || [])[0] || "") };
+        const d = ds.find(x => (x.language || []).some(x2 => ["de", "ger", "deu"].includes(x2))) || ds[0];   // deutschsprachige Ausgabe bevorzugen
+        if (d) return { title: d.title || "", author: (d.author_name || []).join(", "), cover: d.cover_i ? "https://covers.openlibrary.org/b/id/" + d.cover_i + "-L.jpg" : "", lang: (d.language || []).some(x => ["de", "ger", "deu"].includes(x)) ? "de" : ((d.language || [])[0] || "") };
       }
     } catch(_){}
     return null;
