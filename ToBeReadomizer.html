@@ -804,7 +804,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.44.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.45.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -1139,7 +1139,15 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
       });
       return best && bs >= 0.55 ? best : null;
     };
-    try {   // 1. Versuch: gezielt deutschsprachige Ausgaben (deutscher Titel → deutscher Treffer)
+    try {   // 1. Deutsche Nationalbibliothek: deutschsprachige Ausgabe, unabhängig von Google Books
+      for (const d of await dnbMeta(t, a, "", signal)){
+        const ts = tokenHit(t, d.title);
+        if (!ts) continue;
+        const as = a ? (d.author ? tokenHit(a, d.author) : 1) : 1;
+        if (ts * 0.8 + as * 0.2 >= 0.55) return { title: d.title, author: d.author || "", isbn: d.isbn || "", source: "DNB", lang: d.lang || "de" };
+      }
+    } catch(_){}
+    try {   // 2. Versuch: gezielt deutschsprachige Ausgaben (deutscher Titel → deutscher Treffer)
       if (!gb429){
         const r = await fetch("https://www.googleapis.com/books/v1/volumes?q=" + encodeURIComponent(q) + "&country=DE&langRestrict=de&maxResults=5", { signal });
         if (r.status === 429) gb429 = true;   // Google Books drosselt → weitere GB-Anfragen der Sitzung überspringen
@@ -1857,6 +1865,12 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
         from = v ? v.source : "";
         break;
       }
+      if (vlang && vlang !== "de" && t){   // fremdsprachiges Cover gelesen → deutsche Ausgabe suchen (DNB, sonst KI-Websuche)
+        try {
+          const g = await germanEdition(t, a || b.author, mk.ctl ? mk.ctl.signal : undefined);
+          if (g && g.title){ t = g.title.slice(0, 200); if (g.author) a = g.author.slice(0, 200); vlang = "de"; from = (from ? from + " + " : "") + "deutsche Ausgabe"; }
+        } catch(_){}
+      }
       const guard = await titleGuard(b, vlang, mk.ctl ? mk.ctl.signal : undefined);
       if (t) $("#mkTitle").value = guard || t;
       if (a) $("#mkAuthor").value = a;
@@ -1891,10 +1905,20 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
         msg.textContent = "Suche Titel und Autor in Buchdatenbanken …";
         const m = await lookupMeta(t0, a0, i0);
         if (m){
+          if (m.author) $("#mkAuthor").value = m.author.slice(0, 200);
+          if (m.isbn && !i0) $("#mkIsbn").value = m.isbn;
           const guard = await titleGuard(b, m.lang || "de", undefined);   // deutschen Titel auch ohne Cover schützen
           if (guard) $("#mkTitle").value = guard;
-          else if (m.title) $("#mkTitle").value = m.title.slice(0, 200);
-          if (m.author) $("#mkAuthor").value = m.author.slice(0, 200);
+          else if (m.title){
+            let nt = m.title.slice(0, 200);
+            if ((m.lang || "") !== "de"){   // fremdsprachiger Treffer → deutsche Ausgabe suchen
+              try {
+                const g = await germanEdition(nt, m.author || a0, undefined);
+                if (g && g.title){ nt = g.title.slice(0, 200); if (g.author) $("#mkAuthor").value = g.author.slice(0, 200); }
+              } catch(_){}
+            }
+            $("#mkTitle").value = nt;
+          }
           msg.textContent = "Gefunden in " + (m.cover ? "den Buchdatenbanken" : "den Buchdatenbanken") + " – prüf die Angaben und speichere.";
         } else {
           msg.textContent = "Nichts gefunden – die Angaben bleiben unverändert.";
@@ -1924,6 +1948,12 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
         i = v && v.isbn ? v.isbn : "";
         from = v ? v.source : "";
         break;
+      }
+      if (vlang && vlang !== "de" && t){   // fremdsprachiges Cover gelesen → deutsche Ausgabe suchen (DNB, sonst KI-Websuche)
+        try {
+          const g = await germanEdition(t, a || b.author, mk.ctl ? mk.ctl.signal : undefined);
+          if (g && g.title){ t = g.title.slice(0, 200); if (g.author) a = g.author.slice(0, 200); vlang = "de"; from = (from ? from + " + " : "") + "deutsche Ausgabe"; }
+        } catch(_){}
       }
       const guard = await titleGuard(b, vlang, mk.ctl ? mk.ctl.signal : undefined);
       if (t) $("#mkTitle").value = guard || t;
@@ -2735,11 +2765,87 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
       return bl.size && bl.type.startsWith("image/") ? bl : null;
     } catch(_){ return null; }
   }
-  // Metadaten-Suche: Google Books (deutscher Markt) → Open Library
+  // Deutsche Nationalbibliothek (SRU-Schnittstelle): autoritative Metadaten, kostenlos und ohne
+  // API-Schlüssel – unabhängig von Google Books (das gelegentlich drosselt). Titel stehen hier
+  // in der Sprache der jeweiligen Ausgabe; viele Datensätze führen den Originaltitel in Klammern.
+  const dnbLastName = a => { const w = (a || "").split(/[\s,]+/).filter(x => /^[A-Za-zÄÖÜäöüß]{3,}$/.test(x)); return w.length ? w[w.length - 1] : ""; };
+  async function dnbMeta(t, a, isbn, signal){
+    if (!isbn && !(t && t.trim())) return [];
+    const sru = async query => {
+      const url = "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=" + encodeURIComponent(query) + "&recordSchema=oai_dc&maximumRecords=5";
+      let xml = "";
+      try { const r = await fetch(url, { signal }); if (r.ok) xml = await r.text(); } catch(_){}
+      if (!xml){   // falls die DNB Browser-Anfragen blockiert: über ein offenes Relay versuchen
+        try { const r = await fetch("https://api.allorigins.win/raw?url=" + encodeURIComponent(url), { signal }); if (r.ok) xml = await r.text(); } catch(_){}
+      }
+      return xml;
+    };
+    let xml = await sru(isbn ? "isbn=" + isbn : "tit=" + JSON.stringify(t) + (a ? " and atr=" + dnbLastName(a) : ""));
+    if (!xml && !isbn && a) xml = await sru("tit=" + JSON.stringify(t));
+    if (!xml) return [];
+    try {
+      const doc = new DOMParser().parseFromString(xml, "text/xml");
+      const out = [];
+      const recs = doc.getElementsByTagName("recordData");
+      for (let i = 0; i < recs.length; i++){
+        const rec = recs[i];
+        const get = tag => { const els = rec.getElementsByTagName("dc:" + tag); return els.length ? els[0].textContent.trim() : ""; };
+        let title = get("title");
+        if (!title) continue;
+        title = title.split(" / ")[0];
+        if (/^\s*\[/.test(title)){   // „[Originaltitel] ; Deutscher Titel“ → deutschen Teil nehmen
+          const m = title.match(/\]\s*;?\s*(.+)$/);
+          if (m && m[1].trim()) title = m[1];
+        }
+        title = title.replace(/\s*\[[^\]]*\]/g, " ").replace(/\s+/g, " ").replace(/\s*[;.,]\s*$/, "").trim();
+        if (!title) continue;
+        let author = get("creator").replace(/\s*\[[^\]]*\]\s*$/, "").trim();
+        const am = author.match(/^([^,]+),\s+(.+)$/);
+        if (am) author = am[2] + " " + am[1];   // „Selby, Hubert“ → „Hubert Selby“
+        let id = "";
+        const ids = rec.getElementsByTagName("dc:identifier");
+        for (let j = 0; j < ids.length; j++){
+          if ((ids[j].getAttribute("xsi:type") || "").toLowerCase().indexOf("isbn") >= 0){
+            const dg = ids[j].textContent.replace(/[^0-9Xx]/g, "");
+            const mm = dg.match(/^(97[89]\d{10}|\d{9}[\dxX])/);
+            if (mm){ id = mm[1]; break; }
+          }
+        }
+        const lr = get("language").toLowerCase();
+        out.push({ title, author, isbn: id, lang: ["ger", "deu", "de"].includes(lr) ? "de" : lr });
+      }
+      return out;
+    } catch(_){ return []; }
+  }
+  const GERMAN_TITLE_PROMPT = (t, a) => `Das Buch „${t}“${a ? ` von ${a}` : ""} scheint eine fremdsprachige Ausgabe zu sein. Suche im Internet nach der deutschsprachigen Ausgabe dieses Buches und gib den genauen Titel an, wie er auf dem deutschen Buchcover steht (Beispiel: „The Trial“ von Franz Kafka → „Der Process“). Antworte nur als JSON: {"title": "<deutscher Titel>", "author": "<Autor>"}. Gibt es keine deutschsprachige Ausgabe, antworte {"title": "", "author": ""}.`;
+  // Deutsch-Reparatur: zu einem fremdsprachigen Titel die deutschsprachige Ausgabe ermitteln
+  async function germanEdition(t, a, signal){
+    if (!t || !t.trim()) return null;
+    try {
+      const ger = (await dnbMeta(t, a, "", signal)).find(d => d.lang === "de");
+      if (ger) return { title: ger.title, author: ger.author || a || "" };
+    } catch(_){}
+    if (sample){
+      try {
+        const g = await sample.search(GERMAN_TITLE_PROMPT(t, a), { signal });
+        const gt = g && typeof g.title === "string" ? g.title.trim().slice(0, 200) : "";
+        if (gt && gt.toLowerCase() !== (t || "").trim().toLowerCase()) return { title: gt, author: (g && typeof g.author === "string" ? g.author.trim() : "") || a || "" };
+      } catch(_){}
+    }
+    return null;
+  }
+  // Cover-URL aus einem Google-Books-Treffer
+  const gbCover = v => { const il = v.imageLinks || {}; let cu = il.thumbnail || il.smallThumbnail || ""; return cu ? cu.replace(/^http:/, "https:").replace(/&edge=curl/, "").replace(/zoom=1/, "zoom=2") : ""; };
+  // Metadaten-Suche: Deutsche Nationalbibliothek → Google Books (deutsch → allgemein) → Open Library
   async function lookupMeta(t, a, isbn){
     const q = isbn ? "isbn:" + isbn : [t, a].filter(Boolean).join(" ");
     if (!q) return null;
-    try {   // 1. Versuch: gezielt deutschsprachige Ausgaben
+    let best = null, cover = "";
+    try {   // 1. Deutsche Nationalbibliothek: deutschsprachige Ausgabe, unabhängig von Google Books
+      const d = (await dnbMeta(t, a, isbn)).find(x => x.lang === "de");
+      if (d) best = { title: d.title, author: d.author || "", lang: "de", isbn: d.isbn || "" };
+    } catch(_){}
+    try {   // 2. Google Books gezielt deutsch (liefert meist auch ein Cover)
       if (!gb429){
         const r = await fetch("https://www.googleapis.com/books/v1/volumes?q=" + encodeURIComponent(q) + "&country=DE&langRestrict=de&maxResults=5");
         if (r.status === 429) gb429 = true;
@@ -2747,15 +2853,14 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
           const j = await r.json();
           const v = ((j.items || []).map(x => x && x.volumeInfo).filter(z => z && z.title))[0];
           if (v){
-            const il = v.imageLinks || {};
-            let cu = il.thumbnail || il.smallThumbnail || "";
-            if (cu) cu = cu.replace(/^http:/, "https:").replace(/&edge=curl/, "").replace(/zoom=1/, "zoom=2");
-            return { title: v.title || "", author: (v.authors || []).join(", "), cover: cu, lang: "de" };
+            const cu = gbCover(v);
+            if (!best){ best = { title: v.title || "", author: (v.authors || []).join(", "), lang: "de" }; cover = cu; }
+            else if (!cover) cover = cu;
           }
         }
       }
     } catch(_){}
-    try {
+    try {   // 3. Google Books allgemein
       if (!gb429){
         const r = await fetch("https://www.googleapis.com/books/v1/volumes?q=" + encodeURIComponent(q) + "&country=DE&maxResults=5");
         if (r.status === 429) gb429 = true;
@@ -2764,22 +2869,26 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
           const vis = (j.items || []).map(x => x && x.volumeInfo).filter(v => v && v.title);
           const it = (x => x ? { volumeInfo: x } : null)(vis.find(v => v.language === "de") || vis[0]);   // deutschsprachige Ausgabe bevorzugen
           if (it){
-            const v = it.volumeInfo, il = v.imageLinks || {};
-            let cu = il.thumbnail || il.smallThumbnail || "";
-            if (cu) cu = cu.replace(/^http:/, "https:").replace(/&edge=curl/, "").replace(/zoom=1/, "zoom=2");
-            return { title: v.title || "", author: (v.authors || []).join(", "), cover: cu, lang: v.language || "" };
+            const v = it.volumeInfo, cu = gbCover(v);
+            if (!best){ best = { title: v.title || "", author: (v.authors || []).join(", "), lang: v.language || "" }; cover = cu; }
+            else if (!cover) cover = cu;
           }
         }
       }
     } catch(_){}
-    try {
+    try {   // 4. Open Library
       const r = await fetch("https://openlibrary.org/search.json?q=" + encodeURIComponent(q) + "&limit=3&fields=title,author_name,language,cover_i");
       if (r.ok){
         const ds = ((await r.json()).docs || []).filter(d => d.title);
         const d = ds.find(x => (x.language || []).some(x2 => ["de", "ger", "deu"].includes(x2))) || ds[0];   // deutschsprachige Ausgabe bevorzugen
-        if (d) return { title: d.title || "", author: (d.author_name || []).join(", "), cover: d.cover_i ? "https://covers.openlibrary.org/b/id/" + d.cover_i + "-L.jpg" : "", lang: (d.language || []).some(x => ["de", "ger", "deu"].includes(x)) ? "de" : ((d.language || [])[0] || "") };
+        if (d){
+          const cu = d.cover_i ? "https://covers.openlibrary.org/b/id/" + d.cover_i + "-L.jpg" : "";
+          if (!best){ best = { title: d.title || "", author: (d.author_name || []).join(", "), lang: (d.language || []).some(x => ["de", "ger", "deu"].includes(x)) ? "de" : ((d.language || [])[0] || "") }; cover = cu; }
+          else if (!cover) cover = cu;
+        }
       }
     } catch(_){}
+    if (best) return { title: best.title, author: best.author, cover, lang: best.lang, isbn: best.isbn || "" };
     return null;
   }
   // Spezialfälle: Link selbst auswerten (Wikipedia-Artikel → echter Titel + Artikelbild)
