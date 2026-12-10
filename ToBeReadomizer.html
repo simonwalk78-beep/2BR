@@ -107,12 +107,13 @@
     background:var(--surface-container-high);color:var(--on-surface-variant);font-size:14px;line-height:1.45}
   .empty b{display:block;color:var(--on-surface);font-size:22px;font-weight:600;margin-bottom:8px}
   /* ---------- 3D-Hardcover ---------- */
-  .b3d{position:relative;width:100%;aspect-ratio:2/3;container-type:inline-size;perspective:1100px;--bd:calc(var(--dp,10)*1cqw);cursor:pointer;
-    transform:rotateY(calc(var(--swf,0) * var(--sph,0) * 1deg)) rotateX(calc(var(--swf,0) * var(--sphx,0) * 1deg));transform-style:preserve-3d}
+  .b3d{position:relative;width:100%;aspect-ratio:2/3;container-type:inline-size;perspective:1100px;--bd:calc(var(--dp,10)*1cqw);cursor:pointer;transform-style:preserve-3d}
+  /* Wellen-Kippen nur für Bücher am Bildschirm (Klasse .wv setzt der IntersectionObserver) – nur um die Y-Achse */
+  .b3d.wv{transform:rotateY(calc(var(--swf,0) * var(--sph,0) * 1deg));will-change:transform}
   @supports not (width: 1cqw){ .b3d{--bd:18px} }
-  .b3d-in{position:absolute;inset:0;transform-style:preserve-3d;transform:rotateY(var(--ry,0deg)) rotateX(var(--rx,0deg));transition:transform .6s var(--spring)}
+  .b3d-in{position:absolute;inset:0;transform-style:preserve-3d;transform:rotateY(var(--ry,0deg));transition:transform .6s var(--spring)}
   @media (hover:none){   /* Touch-Geräte ohne Hover: Bücher stehen leicht gedreht, damit das 3D sichtbar bleibt */
-    .tile .b3d-in{--ry:-11deg;--rx:3deg}
+    .tile .b3d-in{--ry:-11deg}
   }
   .b3d-f{position:absolute;backface-visibility:hidden}
   .b3d-front{position:absolute;inset:0;border-radius:4px 10.4px 10.4px 4px;overflow:hidden;transform:translateZ(calc(var(--bd)/2));background:var(--surface-container-high);box-shadow:0 16px 28px -14px rgba(0,0,0,.5)}
@@ -132,15 +133,15 @@
   .b3d-lb{position:absolute;inset:0;border-radius:12px 4px 4px 12px;transform:rotateY(180deg);backface-visibility:hidden;background:linear-gradient(90deg,#e9e1cf,#f4eedd)}
   .b3d-in.opened .b3d-lid{--lopen:-155deg}
   @media (hover:hover){
-    .tile:not(.selmode) .cov:hover .b3d-in{--ry:-34deg;--rx:6.5deg}
-    .book:hover .b3d-in{--ry:-34deg;--rx:6.5deg}
+    .tile:not(.selmode) .cov:hover .b3d-in{--ry:-34deg}
+    .book:hover .b3d-in{--ry:-34deg}
   }
   @media (prefers-reduced-motion:reduce){.b3d-in,.b3d-lid{transition:none}}
   /* großes, geöffnetes Buch hinter dem Buch-Dialog */
   .mk-book{position:absolute;top:calc(var(--st) + 14px);left:50%;transform:translateX(-50%);width:min(215px,50vw);aspect-ratio:2/3;
     pointer-events:none;display:none;z-index:0;filter:drop-shadow(0 26px 30px rgba(0,0,0,.45))}
   .marker.hasbook .mk-book{display:block;animation:fade .4s}
-  .mk-book .b3d{--ry:-22deg;--rx:6deg;cursor:default}
+  .mk-book .b3d{--ry:-22deg;cursor:default}
   .title{font-size:28px;line-height:1.2;font-weight:700;text-align:center;margin:18px 8px 2px;min-height:1.2em;word-break:break-word;font-variation-settings:"wdth" 110,"opsz" 32}
   .author{text-align:center;color:var(--on-surface-variant);margin:0;font-size:23px;letter-spacing:.01em}
   .hint{text-align:center;color:var(--on-surface-variant);opacity:.8;font-size:12px;margin:8px 0 0;letter-spacing:.03em}
@@ -841,7 +842,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.50.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.51.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -883,7 +884,6 @@
       <rect width="400" height="600" fill="url(#ln)"/>
       <rect x="0" y="428" width="400" height="172" fill="hsl(${hue2} 12% 33%)"/>
       <rect x="0" y="428" width="400" height="4" fill="rgba(0,0,0,.25)"/>
-      <rect x="26" y="26" width="348" height="548" fill="none" stroke="hsl(${hue} 15% 30%)" stroke-width="2.5"/>
       ${tl.map((l, i) => emboss(x(l), 200, ty + i * 52, "Georgia,serif", 44, `hsl(${hue} 18% 80%)`)).join("")}
       ${al.map((l, i) => emboss(x(l), 200, ay + i * 42, "Helvetica,Arial,sans-serif", 35, `hsl(${hue2} 14% 76%)`)).join("")}
     </svg>`;
@@ -1691,11 +1691,15 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
   $("#marker").addEventListener("click", e => { if (e.target.id === "marker") closeMarker(); });
 
   // Wellen-Kippen der 3D-Bücher beim Scrollen: die Welle läuft von links nach rechts
-  // und von oben nach unten (Phase aus Bildschirm-x und Seiten-y), Stärke aus Scroll-Tempo
+  // und von oben nach unten (Phase aus Bildschirm-x und Seiten-y), Stärke aus Scroll-Tempo.
+  // Performance: nur Bücher im/nah am Sichtbereich werden gekippt (IntersectionObserver),
+  // Updates werden pro Frame zusammengefasst (rAF) und im Stillstand ganz ausgesetzt.
   try {
     if (!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)){
-      let amp = 0, lastY = window.scrollY, lastT = performance.now(), idle = null;
+      let amp = 0, lastY = window.scrollY, lastT = performance.now(), idle = null, raf = 0;
       const coarse = !!(window.matchMedia && matchMedia("(pointer: coarse)").matches);   // Touch-Geräte (iPhone/iPad): kräftigere Welle
+      const io = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle("wv", e.isIntersecting)),
+        {rootMargin: "160px 0px"});
       const measure = () => {
         const docH = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
         document.querySelectorAll(".b3d").forEach(el => {
@@ -1705,7 +1709,7 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
           const xF = Math.min(1, Math.max(0, (r.left + r.width / 2) / Math.max(1, window.innerWidth)));
           const yF = Math.min(1, Math.max(0, (r.top + window.scrollY + r.height / 2) / docH));
           el.style.setProperty("--sph", (Math.sin((xF * 0.65 + yF * 0.35) * Math.PI * 2) * 18).toFixed(2));
-          el.style.setProperty("--sphx", (Math.sin((yF * 0.65 + xF * 0.35) * Math.PI * 2) * 8).toFixed(2));
+          io.observe(el);
         });
       };
       window.__wave3d = measure;   // nach jedem Rendern der Kacheln/Bühne neu messen
@@ -1714,8 +1718,10 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
         const v = Math.abs(y - lastY) / Math.max(8, now - lastT);
         lastY = y; lastT = now;
         amp = Math.min(coarse ? 1.35 : 1, amp * 0.82 + v * (coarse ? 0.6 : 0.25));
-        const w = Math.sin(y * 0.016) * amp;
-        document.documentElement.style.setProperty("--swf", w.toFixed(3));
+        if (!raf) raf = requestAnimationFrame(() => {
+          raf = 0;
+          if (amp > 0.004) document.documentElement.style.setProperty("--swf", (Math.sin(window.scrollY * 0.016) * amp).toFixed(3));
+        });
         clearTimeout(idle); idle = setTimeout(() => { amp = 0; document.documentElement.style.setProperty("--swf", "0"); }, 240);
       }, {passive:true});
       window.addEventListener("resize", measure);
