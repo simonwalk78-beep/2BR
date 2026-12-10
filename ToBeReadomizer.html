@@ -93,21 +93,50 @@
   /* Coverflow */
   .flow{position:absolute;inset:0;perspective:900px;transform-style:preserve-3d;z-index:2;pointer-events:none;transition:opacity .35s}
   .flow.out{opacity:0}
-  .fcard{position:absolute;left:50%;top:50%;width:calc(min(250px,62vw) / 1.25);aspect-ratio:2/3;will-change:transform;backface-visibility:hidden}
-  .fcard img{width:100%;height:100%;object-fit:cover;display:block;border-radius:5px 13px 13px 5px;background:var(--surface-container-high);
-    box-shadow:0 18px 30px -14px rgba(0,0,0,.5);-webkit-box-reflect:below 3px linear-gradient(transparent 72%,rgba(255,255,255,.22))}
+  .fcard{position:absolute;left:50%;top:50%;width:calc(min(250px,62vw) / 1.25);aspect-ratio:2/3;will-change:transform;backface-visibility:hidden;transform-style:preserve-3d}
+
   .title.ticking{opacity:.55;transition:none}
   .book{position:relative;width:min(250px,62vw);aspect-ratio:2/3;cursor:pointer;border:0;padding:0;background:none;transform-style:preserve-3d;transition:transform .3s var(--spring)}
   .book:active{transform:scale(.95)}
   .book img{width:100%;height:100%;object-fit:cover;display:block;border-radius:6px 16px 16px 6px;background:var(--surface-container-high);
     box-shadow:0 24px 40px -16px rgba(0,0,0,.45),0 6px 12px -4px rgba(0,0,0,.2)}
-  .book::after{content:"";position:absolute;inset:0;border-radius:6px 16px 16px 6px;pointer-events:none;
-    background:linear-gradient(90deg,rgba(0,0,0,.18) 0,rgba(255,255,255,.16) 1.5%,rgba(0,0,0,0) 4%)}
+
   .book.flip{animation:flip .6s var(--emph)}
   @keyframes flip{0%{transform:rotateY(0)}45%{transform:rotateY(88deg) scale(.92)}55%{transform:rotateY(-88deg) scale(.92)}100%{transform:rotateY(0)}}
   .empty{width:min(250px,62vw);aspect-ratio:2/3;border-radius:28px;display:grid;place-items:center;text-align:center;padding:24px;
     background:var(--surface-container-high);color:var(--on-surface-variant);font-size:14px;line-height:1.45}
   .empty b{display:block;color:var(--on-surface);font-size:22px;font-weight:600;margin-bottom:8px}
+  /* ---------- 3D-Hardcover ---------- */
+  .b3d{position:relative;width:100%;aspect-ratio:2/3;container-type:inline-size;perspective:1100px;--bd:calc(var(--dp,10)*1cqw);cursor:pointer}
+  @supports not (width: 1cqw){ .b3d{--bd:18px} }
+  .b3d-in{position:absolute;inset:0;transform-style:preserve-3d;transform:rotateY(calc(var(--ry,0deg) + var(--sry,0deg))) rotateX(var(--rx,0deg));transition:transform .6s var(--spring)}
+  .b3d-f{position:absolute;backface-visibility:hidden}
+  .b3d-front{position:absolute;inset:0;border-radius:4px 12px 12px 4px;overflow:hidden;transform:translateZ(calc(var(--bd)/2));background:var(--surface-container-high);box-shadow:0 16px 28px -14px rgba(0,0,0,.5)}
+  .b3d-front img,.b3d-lf img{width:100%;height:100%;object-fit:cover;display:block}
+  .b3d-front::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(0,0,0,.2) 0,rgba(255,255,255,.16) 1.6%,rgba(0,0,0,0) 4.5%)}
+  .b3d-back{inset:0;border-radius:12px 4px 4px 12px;transform:translateZ(calc(var(--bd)/-2)) rotateY(180deg);background:linear-gradient(90deg,#45403a,#322d28)}
+  .b3d-pr{left:50%;top:50%;width:var(--bd);height:100%;transform:translate(-50%,-50%) rotateY(90deg) translateZ(50cqw);background:repeating-linear-gradient(0deg,#f7f2e5 0 2px,#eae3d0 2px 3px)}
+  .b3d-pt{left:50%;top:50%;width:100%;height:var(--bd);transform:translate(-50%,-50%) rotateX(90deg) translateZ(75cqw);background:#efe8d8}
+  .b3d-pb{left:50%;top:50%;width:100%;height:var(--bd);transform:translate(-50%,-50%) rotateX(-90deg) translateZ(75cqw);background:#e4dcc8}
+  .b3d-pf{inset:0;border-radius:4px 12px 12px 4px;transform:translateZ(calc(var(--bd)/2 - 1.5px));background:linear-gradient(90deg,#eee7d6,#f7f2e5 35%)}
+  .b3d-spine{left:50%;top:50%;width:var(--bd);height:100%;transform:translate(-50%,-50%) rotateY(-90deg) translateZ(50cqw);
+    background:linear-gradient(90deg,#302b26,#544b41 55%,#28241f);display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .b3d-spine span{writing-mode:vertical-rl;font-size:calc(var(--bd)*.42);line-height:1.05;font-weight:600;letter-spacing:.05em;
+    color:rgba(255,255,255,.85);white-space:nowrap;max-height:94%;overflow:hidden}
+  .b3d-lid{position:absolute;inset:0;transform-style:preserve-3d;transform-origin:left center;transform:translateZ(calc(var(--bd)/2)) rotateY(var(--lopen,0deg));transition:transform .9s var(--emph)}
+  .b3d-lf{position:absolute;inset:0;border-radius:4px 12px 12px 4px;overflow:hidden;backface-visibility:hidden;background:var(--surface-container-high)}
+  .b3d-lb{position:absolute;inset:0;border-radius:12px 4px 4px 12px;transform:rotateY(180deg);backface-visibility:hidden;background:linear-gradient(90deg,#e9e1cf,#f4eedd)}
+  .b3d-in.opened .b3d-lid{--lopen:-155deg}
+  @media (hover:hover){
+    .tile:not(.selmode) .cov:hover .b3d-in{--ry:-26deg;--rx:5deg}
+    .book:hover .b3d-in{--ry:-26deg;--rx:5deg}
+  }
+  @media (prefers-reduced-motion:reduce){.b3d-in,.b3d-lid{transition:none}}
+  /* großes, geöffnetes Buch hinter dem Buch-Dialog */
+  .mk-book{position:absolute;top:calc(var(--st) + 14px);left:50%;transform:translateX(-50%);width:min(215px,50vw);aspect-ratio:2/3;
+    pointer-events:none;display:none;z-index:0;filter:drop-shadow(0 26px 30px rgba(0,0,0,.45))}
+  .marker.hasbook .mk-book{display:block;animation:fade .4s}
+  .mk-book .b3d{--ry:-22deg;--rx:6deg;cursor:default}
   .title{font-size:28px;line-height:1.2;font-weight:700;text-align:center;margin:18px 8px 2px;min-height:1.2em;word-break:break-word;font-variation-settings:"wdth" 110,"opsz" 32}
   .author{text-align:center;color:var(--on-surface-variant);margin:0;font-size:23px;letter-spacing:.01em}
   .hint{text-align:center;color:var(--on-surface-variant);opacity:.8;font-size:12px;margin:8px 0 0;letter-spacing:.03em}
@@ -652,6 +681,7 @@
 </div>
 
 <div class="marker" id="marker">
+  <div class="mk-book" id="mkBook3d" aria-hidden="true"></div>
   <div class="mk-box glass" role="dialog" aria-modal="true">
     <div class="grabber"></div>
     <div class="mk-head">
@@ -807,7 +837,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.47.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.48.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -831,18 +861,53 @@
       return out; };
     const tl = wrap(b.title || "Ohne Titel", 13, 5), al = wrap(b.author || "", 15, 2);
     const ty = 150, ay = 470;
+    const hue2 = (hue + 30) % 360;
+    // Leinen-Einband: entsättigte Farbe + feine Webstruktur, Schrift geprägt (Dunkel-/Hell-Kante)
+    const emboss = (t, x0, y0, ff, fs, fill) =>
+      `<text x="${x0}" y="${y0 + 2}" font-family="${ff}" font-size="${fs}" font-weight="700" fill="rgba(0,0,0,.38)" text-anchor="middle">${t}</text>` +
+      `<text x="${x0}" y="${y0 - 1.2}" font-family="${ff}" font-size="${fs}" font-weight="700" fill="rgba(255,255,255,.22)" text-anchor="middle">${t}</text>` +
+      `<text x="${x0}" y="${y0}" font-family="${ff}" font-size="${fs}" font-weight="700" fill="${fill}" text-anchor="middle">${t}</text>`;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600">
-      <rect width="400" height="600" fill="hsl(${hue} 42% 30%)"/>
-      <rect x="0" y="420" width="400" height="180" fill="hsl(${(hue + 30) % 360} 50% 72%)"/>
-      <rect x="28" y="28" width="344" height="544" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="2"/>
-      ${tl.map((l, i) => `<text x="200" y="${ty + i * 52}" font-family="Georgia,serif" font-size="44" font-weight="700" fill="#fff" text-anchor="middle">${x(l)}</text>`).join("")}
-      ${al.map((l, i) => `<text x="200" y="${ay + i * 42}" font-family="Helvetica,Arial,sans-serif" font-size="35" font-weight="600" fill="hsl(${hue} 45% 18%)" text-anchor="middle">${x(l)}</text>`).join("")}
+      <defs>
+        <pattern id="ln" width="7" height="7" patternUnits="userSpaceOnUse">
+          <rect width="7" height="7" fill="hsl(${hue} 15% 46%)"/>
+          <path d="M0 1.8h7M0 5.2h7" stroke="hsl(${hue} 15% 41%)" stroke-width="1"/>
+          <path d="M1.8 0v7M5.2 0v7" stroke="hsl(${hue} 17% 50%)" stroke-width="1" opacity=".5"/>
+        </pattern>
+      </defs>
+      <rect width="400" height="600" fill="url(#ln)"/>
+      <rect x="0" y="428" width="400" height="172" fill="hsl(${hue2} 12% 33%)"/>
+      <rect x="0" y="428" width="400" height="4" fill="rgba(0,0,0,.25)"/>
+      <rect x="26" y="26" width="348" height="548" fill="none" stroke="hsl(${hue} 15% 30%)" stroke-width="2.5"/>
+      <rect x="31" y="31" width="338" height="538" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="1.5"/>
+      ${tl.map((l, i) => emboss(x(l), 200, ty + i * 52, "Georgia,serif", 44, `hsl(${hue} 18% 80%)`)).join("")}
+      ${al.map((l, i) => emboss(x(l), 200, ay + i * 42, "Helvetica,Arial,sans-serif", 35, `hsl(${hue2} 14% 76%)`)).join("")}
     </svg>`;
     const uri = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
     phCache.set(key, uri);
     return uri;
   }
   const srcOf = b => b.url || (b.assetId ? "/_blob/" + b.assetId : placeholderCover(b));
+  // ---- 3D-Hardcover: Dicke pro Buch stabil (Hash aus der ID), Seiten/Rücken als eigene Flächen ----
+  function depthOf(b){
+    let h = 0; const s = String((b && b.id) || "");
+    for (let i = 0; i < s.length; i++) h = (h * 131 + s.charCodeAt(i)) >>> 0;
+    return 8 + (h % 9);   // --dp: 8-16 → Buchdicke = 8-16 % der Coverbreite
+  }
+  function b3dFaces(b, lid){
+    const img = `<img src="${esc(srcOf(b))}" alt="${esc(b.title || "Ohne Titel")}" loading="lazy">`;
+    const st = esc(b.title || "Ohne Titel");
+    const faces = `
+        <div class="b3d-f b3d-back"></div>
+        <div class="b3d-f b3d-pr"></div>
+        <div class="b3d-f b3d-pt"></div>
+        <div class="b3d-f b3d-pb"></div>
+        <div class="b3d-f b3d-pf"></div>
+        <div class="b3d-f b3d-spine"><span>${st}</span></div>`;
+    return lid
+      ? faces + `\n        <div class="b3d-lid"><div class="b3d-lf">${img}</div><div class="b3d-lb"></div></div>`
+      : faces + `\n        <div class="b3d-f b3d-front">${img}</div>`;
+  }
 
   function toast(msg){
     const t = $("#toast"); t.textContent = msg; t.classList.add("show");
@@ -972,7 +1037,7 @@
       $("#title").textContent = ""; $("#hint").textContent = ""; renderMeta(null); $("#markBtn").hidden = true;
       return;
     }
-    stage.innerHTML = `<button class="book${animate ? " flip" : ""}" id="book" aria-label="Nächstes zufälliges Buch"><img src="${esc(srcOf(b))}" alt="${esc(b.title)}"></button>`;
+    stage.innerHTML = `<button class="book${animate ? " flip" : ""}" id="book" aria-label="Nächstes zufälliges Buch"><div class="b3d" style="--dp:${depthOf(b)}"><div class="b3d-in">${b3dFaces(b, false)}</div></div></button>`;
     $("#book").addEventListener("click", pickRandom);
     const im = $("#book img");
     if (im.complete && im.naturalWidth) applySeed(im); else im.addEventListener("load", () => applySeed(im), {once:true});
@@ -1011,7 +1076,7 @@
     return `
       <div class="tile${kind === "arch" ? " archived" : ""}${selMode ? " selmode" : ""}${selMode && selected.has(b.id) ? " picked" : ""}" data-id="${esc(b.id)}" ${selMode ? `role="checkbox" aria-checked="${selected.has(b.id)}" tabindex="0"` : ""}>
         <div class="cov">
-          <img src="${esc(srcOf(b))}" alt="${esc(b.title)}" loading="lazy" ${!isArchived ? 'data-act="show"' : (canWrite ? 'data-act="edit"' : "")}>
+          <div class="b3d" style="--dp:${depthOf(b)}" ${!isArchived ? 'data-act="show"' : (canWrite ? 'data-act="edit"' : "")}><div class="b3d-in">${b3dFaces(b, false)}</div></div>
           ${badge}
           ${selMode ? `<span class="pick" aria-hidden="true">✓</span>` : ""}
           ${canWrite && !selMode ? `<button class="edit" data-act="edit" aria-label="Bearbeiten"><span class="msr" aria-hidden="true">edit</span></button><button class="del" data-act="del" aria-label="Löschen"><span class="msr" aria-hidden="true">delete</span></button>` : ""}
@@ -1312,7 +1377,7 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
     }
     const flow = document.createElement("div");
     flow.className = "flow"; flow.setAttribute("aria-hidden", "true");
-    flow.innerHTML = items.map(b => `<div class="fcard"><img src="${esc(srcOf(b))}" alt="" decoding="async"></div>`).join("");
+    flow.innerHTML = items.map(b => `<div class="fcard"><div class="b3d" style="--dp:${depthOf(b)}"><div class="b3d-in">${b3dFaces(b, false)}</div></div></div>`).join("");
     hero.appendChild(flow);
     stage.style.visibility = "hidden";
     const cards = [...flow.children];
@@ -1475,7 +1540,10 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
     const id = el.closest(".tile,.lrow").dataset.id;
     const b = books.find(x => x.id === id); if (!b) return;
     const act = el.dataset.act;
-    if (act === "show"){ currentId = id; pendingDecision = true; setStatus(""); renderStage(true); window.scrollTo({top:0, behavior:"smooth"}); }
+    if (act === "show"){
+      if (canWrite){ openEditor(b); return; }   // Klick aufs Buch: es öffnet sich groß, darüber der Buch-Dialog
+      currentId = id; pendingDecision = true; setStatus(""); renderStage(true); window.scrollTo({top:0, behavior:"smooth"});
+    }
     if (act === "rename" && canWrite){
       const v = await ask({title:"Titel ändern", body:`<input type="text" value="${esc(b.title)}" maxlength="200">`, ok:"Speichern"});
       if (v == null) return;
@@ -1522,9 +1590,17 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
     $("#mkHead").textContent = "Buch markieren";
     $("#marker").classList.add("open");
   }
+  function setMkBook(b){
+    const bv = $("#mkBook3d");
+    if (b && b.id){
+      bv.innerHTML = `<div class="b3d" style="--dp:${depthOf(b)}"><div class="b3d-in opened">${b3dFaces(b, true)}</div></div>`;
+      $("#marker").classList.add("hasbook");
+    } else { bv.innerHTML = ""; $("#marker").classList.remove("hasbook"); }
+  }
   function closeMarker(){
     if (mk.ctl) mk.ctl.abort();
     if (mk.aiCtl) mk.aiCtl.abort();
+    setMkBook(null);
     $("#marker").classList.remove("open");
   }
   $("#markBtn").addEventListener("click", () => openEditor(books.find(x => x.id === currentId)));
@@ -1550,6 +1626,7 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
     $("#mkDelCover").hidden = !hasImage(b);   // Cover entfernen nur anbieten, wenn eins da ist
     setAiAvailable();
     $("#mkHead").textContent = "Buch bearbeiten";
+    setMkBook(b);   // großes, geöffnetes 3D-Buch hinter dem Dialog
     $("#mkStep1").hidden = true; $("#mkStep2").hidden = false;
     $("#marker").classList.add("open");
   }
@@ -1606,6 +1683,21 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
   $("#ncMark").addEventListener("click", e => { e.preventDefault(); openMarker(); });
   $("#mkClose").addEventListener("click", closeMarker);
   $("#marker").addEventListener("click", e => { if (e.target.id === "marker") closeMarker(); });
+
+  // Sanftes Kippen der 3D-Bücher beim Scrollen
+  try {
+    if (!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)){
+      let sry = 0, lastY = window.scrollY, lastT = performance.now(), idle = null;
+      window.addEventListener("scroll", () => {
+        const now = performance.now(), y = window.scrollY;
+        const v = (y - lastY) / Math.max(8, now - lastT);
+        lastY = y; lastT = now;
+        sry = Math.max(-10, Math.min(10, sry * 0.75 + v * 55));
+        document.documentElement.style.setProperty("--sry", sry.toFixed(2) + "deg");
+        clearTimeout(idle); idle = setTimeout(() => document.documentElement.style.setProperty("--sry", "0deg"), 180);
+      }, {passive:true});
+    }
+  } catch(_){}
 
   // drag a rectangle (mouse + touch via pointer events); an existing selection
   // can be moved (drag inside) or resized (drag near a corner or edge)
