@@ -115,20 +115,20 @@
     .tile .b3d-in{--ry:-11deg;--rx:3deg}
   }
   .b3d-f{position:absolute;backface-visibility:hidden}
-  .b3d-front{position:absolute;inset:0;border-radius:4px 12px 12px 4px;overflow:hidden;transform:translateZ(calc(var(--bd)/2));background:var(--surface-container-high);box-shadow:0 16px 28px -14px rgba(0,0,0,.5)}
+  .b3d-front{position:absolute;inset:0;border-radius:4px 10.4px 10.4px 4px;overflow:hidden;transform:translateZ(calc(var(--bd)/2));background:var(--surface-container-high);box-shadow:0 16px 28px -14px rgba(0,0,0,.5)}
   .b3d-front img,.b3d-lf img{width:100%;height:100%;object-fit:cover;display:block}
   .b3d-front::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(0,0,0,.2) 0,rgba(255,255,255,.16) 1.6%,rgba(0,0,0,0) 4.5%)}
   .b3d-back{inset:0;border-radius:12px 4px 4px 12px;transform:translateZ(calc(var(--bd)/-2)) rotateY(180deg);background:linear-gradient(90deg,#45403a,#322d28)}
   .b3d-pr{left:50%;top:50%;width:var(--bd);height:100%;transform:translate(-50%,-50%) rotateY(90deg) translateZ(50cqw);background:repeating-linear-gradient(90deg,#f7f2e5 0 2px,#e6dfcb 2px 3.5px)}
   .b3d-pt{left:50%;top:50%;width:100%;height:var(--bd);transform:translate(-50%,-50%) rotateX(90deg) translateZ(75cqw);background:repeating-linear-gradient(0deg,#f7f2e5 0 2px,#e6dfcb 2px 3.5px)}
   .b3d-pb{left:50%;top:50%;width:100%;height:var(--bd);transform:translate(-50%,-50%) rotateX(-90deg) translateZ(75cqw);background:repeating-linear-gradient(0deg,#efe8d6 0 2px,#e0d8c2 2px 3.5px)}
-  .b3d-pf{inset:0;border-radius:4px 12px 12px 4px;transform:translateZ(calc(var(--bd)/2 - 1.5px));background:linear-gradient(90deg,#eee7d6,#f7f2e5 35%)}
+  .b3d-pf{inset:0;border-radius:4px 10.4px 10.4px 4px;transform:translateZ(calc(var(--bd)/2 - 1.5px));background:linear-gradient(90deg,#eee7d6,#f7f2e5 35%)}
   .b3d-spine{left:50%;top:50%;width:var(--bd);height:100%;transform:translate(-50%,-50%) rotateY(-90deg) translateZ(50cqw);
     background:linear-gradient(90deg,#302b26,#544b41 55%,#28241f);display:flex;align-items:center;justify-content:center;overflow:hidden}
   .b3d-spine span{writing-mode:vertical-rl;font-size:calc(var(--bd)*.42);line-height:1.05;font-weight:600;letter-spacing:.05em;
     color:rgba(255,255,255,.85);white-space:nowrap;max-height:94%;overflow:hidden}
   .b3d-lid{position:absolute;inset:0;transform-style:preserve-3d;transform-origin:left center;transform:translateZ(calc(var(--bd)/2)) rotateY(var(--lopen,0deg));transition:transform .9s var(--emph)}
-  .b3d-lf{position:absolute;inset:0;border-radius:4px 12px 12px 4px;overflow:hidden;backface-visibility:hidden;background:var(--surface-container-high)}
+  .b3d-lf{position:absolute;inset:0;border-radius:4px 10.4px 10.4px 4px;overflow:hidden;backface-visibility:hidden;background:var(--surface-container-high)}
   .b3d-lb{position:absolute;inset:0;border-radius:12px 4px 4px 12px;transform:rotateY(180deg);backface-visibility:hidden;background:linear-gradient(90deg,#e9e1cf,#f4eedd)}
   .b3d-in.opened .b3d-lid{--lopen:-155deg}
   @media (hover:hover){
@@ -210,7 +210,7 @@
   .progress{margin-top:10px;font-size:14px}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:20px 14px}
   .cov{position:relative}
-  .tile img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:4px 12px 12px 4px;display:block;cursor:pointer;background:var(--surface-container-high);box-shadow:var(--e1);transition:border-radius .3s var(--spring)}
+  .tile img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:4px 10.4px 10.4px 4px;display:block;cursor:pointer;background:var(--surface-container-high);box-shadow:var(--e1);transition:border-radius .3s var(--spring)}
   .tile img:active{border-radius:20px}
   .tile .t{font-size:13px;font-weight:500;margin-top:8px;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
   .tile .del,.tile .edit{position:absolute;top:6px;width:30px;height:30px;border-radius:999px;border:0;cursor:pointer;display:grid;place-items:center;
