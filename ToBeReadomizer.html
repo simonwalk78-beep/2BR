@@ -109,15 +109,15 @@
   /* ---------- 3D-Hardcover ---------- */
   .b3d{position:relative;width:100%;aspect-ratio:2/3;container-type:inline-size;perspective:1100px;--bd:calc(var(--dp,10)*1cqw);cursor:pointer}
   @supports not (width: 1cqw){ .b3d{--bd:18px} }
-  .b3d-in{position:absolute;inset:0;transform-style:preserve-3d;transform:rotateY(calc(var(--ry,0deg) + var(--sry,0deg))) rotateX(var(--rx,0deg));transition:transform .6s var(--spring)}
+  .b3d-in{position:absolute;inset:0;transform-style:preserve-3d;transform:rotateY(calc(var(--ry,0deg) + var(--swf,0) * var(--sph,0) * 1deg)) rotateX(calc(var(--rx,0deg) + var(--swf,0) * var(--sphx,0) * 1deg));transition:transform .6s var(--spring)}
   .b3d-f{position:absolute;backface-visibility:hidden}
   .b3d-front{position:absolute;inset:0;border-radius:4px 12px 12px 4px;overflow:hidden;transform:translateZ(calc(var(--bd)/2));background:var(--surface-container-high);box-shadow:0 16px 28px -14px rgba(0,0,0,.5)}
   .b3d-front img,.b3d-lf img{width:100%;height:100%;object-fit:cover;display:block}
   .b3d-front::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(0,0,0,.2) 0,rgba(255,255,255,.16) 1.6%,rgba(0,0,0,0) 4.5%)}
   .b3d-back{inset:0;border-radius:12px 4px 4px 12px;transform:translateZ(calc(var(--bd)/-2)) rotateY(180deg);background:linear-gradient(90deg,#45403a,#322d28)}
-  .b3d-pr{left:50%;top:50%;width:var(--bd);height:100%;transform:translate(-50%,-50%) rotateY(90deg) translateZ(50cqw);background:repeating-linear-gradient(0deg,#f7f2e5 0 2px,#eae3d0 2px 3px)}
-  .b3d-pt{left:50%;top:50%;width:100%;height:var(--bd);transform:translate(-50%,-50%) rotateX(90deg) translateZ(75cqw);background:#efe8d8}
-  .b3d-pb{left:50%;top:50%;width:100%;height:var(--bd);transform:translate(-50%,-50%) rotateX(-90deg) translateZ(75cqw);background:#e4dcc8}
+  .b3d-pr{left:50%;top:50%;width:var(--bd);height:100%;transform:translate(-50%,-50%) rotateY(90deg) translateZ(50cqw);background:repeating-linear-gradient(90deg,#f7f2e5 0 2px,#e6dfcb 2px 3.5px)}
+  .b3d-pt{left:50%;top:50%;width:100%;height:var(--bd);transform:translate(-50%,-50%) rotateX(90deg) translateZ(75cqw);background:repeating-linear-gradient(0deg,#f7f2e5 0 2px,#e6dfcb 2px 3.5px)}
+  .b3d-pb{left:50%;top:50%;width:100%;height:var(--bd);transform:translate(-50%,-50%) rotateX(-90deg) translateZ(75cqw);background:repeating-linear-gradient(0deg,#efe8d6 0 2px,#e0d8c2 2px 3.5px)}
   .b3d-pf{inset:0;border-radius:4px 12px 12px 4px;transform:translateZ(calc(var(--bd)/2 - 1.5px));background:linear-gradient(90deg,#eee7d6,#f7f2e5 35%)}
   .b3d-spine{left:50%;top:50%;width:var(--bd);height:100%;transform:translate(-50%,-50%) rotateY(-90deg) translateZ(50cqw);
     background:linear-gradient(90deg,#302b26,#544b41 55%,#28241f);display:flex;align-items:center;justify-content:center;overflow:hidden}
@@ -128,8 +128,8 @@
   .b3d-lb{position:absolute;inset:0;border-radius:12px 4px 4px 12px;transform:rotateY(180deg);backface-visibility:hidden;background:linear-gradient(90deg,#e9e1cf,#f4eedd)}
   .b3d-in.opened .b3d-lid{--lopen:-155deg}
   @media (hover:hover){
-    .tile:not(.selmode) .cov:hover .b3d-in{--ry:-26deg;--rx:5deg}
-    .book:hover .b3d-in{--ry:-26deg;--rx:5deg}
+    .tile:not(.selmode) .cov:hover .b3d-in{--ry:-34deg;--rx:6.5deg}
+    .book:hover .b3d-in{--ry:-34deg;--rx:6.5deg}
   }
   @media (prefers-reduced-motion:reduce){.b3d-in,.b3d-lid{transition:none}}
   /* großes, geöffnetes Buch hinter dem Buch-Dialog */
@@ -837,7 +837,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.48.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.49.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -862,17 +862,18 @@
     const tl = wrap(b.title || "Ohne Titel", 13, 5), al = wrap(b.author || "", 15, 2);
     const ty = 150, ay = 470;
     const hue2 = (hue + 30) % 360;
-    // Leinen-Einband: entsättigte Farbe + feine Webstruktur, Schrift geprägt (Dunkel-/Hell-Kante)
+    // Leinen-Einband: entsättigte Farbe + grobe Webstruktur, Schrift geprägt (vertieft: Schatten oben, Licht unten)
     const emboss = (t, x0, y0, ff, fs, fill) =>
-      `<text x="${x0}" y="${y0 + 2}" font-family="${ff}" font-size="${fs}" font-weight="700" fill="rgba(0,0,0,.38)" text-anchor="middle">${t}</text>` +
-      `<text x="${x0}" y="${y0 - 1.2}" font-family="${ff}" font-size="${fs}" font-weight="700" fill="rgba(255,255,255,.22)" text-anchor="middle">${t}</text>` +
+      `<text x="${x0}" y="${y0 - 1.6}" font-family="${ff}" font-size="${fs}" font-weight="700" fill="rgba(0,0,0,.5)" text-anchor="middle">${t}</text>` +
+      `<text x="${x0}" y="${y0 + 1.4}" font-family="${ff}" font-size="${fs}" font-weight="700" fill="rgba(255,255,255,.32)" text-anchor="middle">${t}</text>` +
       `<text x="${x0}" y="${y0}" font-family="${ff}" font-size="${fs}" font-weight="700" fill="${fill}" text-anchor="middle">${t}</text>`;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600">
       <defs>
-        <pattern id="ln" width="7" height="7" patternUnits="userSpaceOnUse">
-          <rect width="7" height="7" fill="hsl(${hue} 15% 46%)"/>
-          <path d="M0 1.8h7M0 5.2h7" stroke="hsl(${hue} 15% 41%)" stroke-width="1"/>
-          <path d="M1.8 0v7M5.2 0v7" stroke="hsl(${hue} 17% 50%)" stroke-width="1" opacity=".5"/>
+        <pattern id="ln" width="14" height="14" patternUnits="userSpaceOnUse">
+          <rect width="14" height="14" fill="hsl(${hue} 15% 47%)"/>
+          <path d="M0 3.5h14M0 10.5h14" stroke="hsl(${hue} 15% 37%)" stroke-width="2.2"/>
+          <path d="M3.5 0v14M10.5 0v14" stroke="hsl(${hue} 18% 56%)" stroke-width="2" opacity=".65"/>
+          <path d="M0 7h14M7 0v14" stroke="hsl(${hue} 15% 42%)" stroke-width="1" opacity=".7"/>
         </pattern>
       </defs>
       <rect width="400" height="600" fill="url(#ln)"/>
@@ -892,7 +893,7 @@
   function depthOf(b){
     let h = 0; const s = String((b && b.id) || "");
     for (let i = 0; i < s.length; i++) h = (h * 131 + s.charCodeAt(i)) >>> 0;
-    return 8 + (h % 9);   // --dp: 8-16 → Buchdicke = 8-16 % der Coverbreite
+    return 15 + (h % 11);   // --dp: 15-25 → Buchdicke = 15-25 % der Coverbreite
   }
   function b3dFaces(b, lid){
     const img = `<img src="${esc(srcOf(b))}" alt="${esc(b.title || "Ohne Titel")}" loading="lazy">`;
@@ -1039,6 +1040,7 @@
     }
     stage.innerHTML = `<button class="book${animate ? " flip" : ""}" id="book" aria-label="Nächstes zufälliges Buch"><div class="b3d" style="--dp:${depthOf(b)}"><div class="b3d-in">${b3dFaces(b, false)}</div></div></button>`;
     $("#book").addEventListener("click", pickRandom);
+    if (window.__wave3d) window.__wave3d();   // Wellen-Phase des Bühnen-Buchs neu messen
     const im = $("#book img");
     if (im.complete && im.naturalWidth) applySeed(im); else im.addEventListener("load", () => applySeed(im), {once:true});
     if (animate){ const h = $("#hero"); h.classList.remove("pop"); void h.offsetWidth; h.classList.add("pop"); }
@@ -1166,6 +1168,7 @@
     vb.setAttribute("aria-label", listView ? "Kachelansicht" : "Listenansicht");
     vb.setAttribute("aria-pressed", listView);
     grid.innerHTML = shown.length ? (listView ? listHtml(shown, libTab) : shown.map(b => tileHtml(b, libTab)).join("")) : emptyHtml;
+    if (window.__wave3d) window.__wave3d();   // Wellen-Phasen der 3D-Bücher neu messen
     renderSortbar(); renderSelbar();
     const unchecked = books.filter(b => !b.checked).length;
     $("#checkAll").hidden = !(canWrite && sample && unchecked && !checking);
@@ -1684,18 +1687,34 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
   $("#mkClose").addEventListener("click", closeMarker);
   $("#marker").addEventListener("click", e => { if (e.target.id === "marker") closeMarker(); });
 
-  // Sanftes Kippen der 3D-Bücher beim Scrollen
+  // Wellen-Kippen der 3D-Bücher beim Scrollen: die Welle läuft von links nach rechts
+  // und von oben nach unten (Phase aus Bildschirm-x und Seiten-y), Stärke aus Scroll-Tempo
   try {
     if (!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)){
-      let sry = 0, lastY = window.scrollY, lastT = performance.now(), idle = null;
+      let amp = 0, lastY = window.scrollY, lastT = performance.now(), idle = null;
+      const measure = () => {
+        const docH = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        document.querySelectorAll(".b3d").forEach(el => {
+          if (el.closest("#marker")) return;   // das geöffnete Buch im Dialog bleibt ruhig
+          const r = el.getBoundingClientRect();
+          if (!r.width) return;
+          const xF = Math.min(1, Math.max(0, (r.left + r.width / 2) / Math.max(1, window.innerWidth)));
+          const yF = Math.min(1, Math.max(0, (r.top + window.scrollY + r.height / 2) / docH));
+          el.style.setProperty("--sph", (Math.sin((xF * 0.65 + yF * 0.35) * Math.PI * 2) * 18).toFixed(2));
+          el.style.setProperty("--sphx", (Math.sin((yF * 0.65 + xF * 0.35) * Math.PI * 2) * 8).toFixed(2));
+        });
+      };
+      window.__wave3d = measure;   // nach jedem Rendern der Kacheln/Bühne neu messen
       window.addEventListener("scroll", () => {
         const now = performance.now(), y = window.scrollY;
-        const v = (y - lastY) / Math.max(8, now - lastT);
+        const v = Math.abs(y - lastY) / Math.max(8, now - lastT);
         lastY = y; lastT = now;
-        sry = Math.max(-10, Math.min(10, sry * 0.75 + v * 55));
-        document.documentElement.style.setProperty("--sry", sry.toFixed(2) + "deg");
-        clearTimeout(idle); idle = setTimeout(() => document.documentElement.style.setProperty("--sry", "0deg"), 180);
+        amp = Math.min(1, amp * 0.8 + v * 0.25);
+        const w = Math.sin(y * 0.012) * amp;
+        document.documentElement.style.setProperty("--swf", w.toFixed(3));
+        clearTimeout(idle); idle = setTimeout(() => { amp = 0; document.documentElement.style.setProperty("--swf", "0"); }, 240);
       }, {passive:true});
+      window.addEventListener("resize", measure);
     }
   } catch(_){}
 
