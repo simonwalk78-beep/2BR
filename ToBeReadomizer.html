@@ -270,6 +270,8 @@
   .mk-links .lkadd{display:flex;gap:8px;margin-top:10px}
   .mk-links .lkadd input{flex:1;min-width:0;border:1px solid var(--outline);border-radius:12px;background:transparent;color:var(--on-surface);font-family:inherit;font-size:15px;padding:10px 14px;outline:none}
   .mk-links .lkadd input:focus{border-color:var(--primary)}
+  .mk-links #mkNote{display:block;width:100%;margin-top:10px;min-height:70px;resize:vertical;border:1px solid var(--outline);border-radius:12px;background:transparent;color:var(--on-surface);font-family:inherit;font-size:15px;line-height:1.45;padding:10px 14px;outline:none}
+  .mk-links #mkNote:focus{border-color:var(--primary)}
   .lk{display:inline-flex;align-items:center;gap:4px}
   .lk .pill{padding:0 12px}
   .lkx{width:28px;height:28px;border-radius:50%;border:0;background:var(--surface-container-highest);color:var(--on-surface-variant);font:600 12px/1 system-ui,sans-serif;cursor:pointer;display:grid;place-items:center}
@@ -707,12 +709,13 @@
         <div class="paste" id="mkPaste" contenteditable="true" aria-label="Einfügen" spellcheck="false" autocorrect="off" data-ph="Kopiertes Bild hier einfügen (tippen, lange drücken)"></div>
       </div>
       <div class="mk-links">
-        <span class="cap">Links zum Buch</span>
+        <span class="cap">Infos</span>
         <div class="row" id="mkLinkList"></div>
         <div class="lkadd">
           <input id="mkLinkUrl" type="url" inputmode="url" placeholder="https://… Link einfügen">
           <button class="pill" id="mkLinkAdd">Hinzufügen</button>
         </div>
+        <textarea id="mkNote" rows="3" placeholder="Eigene Notiz – z. B. Geschenk von …, Merkzettel, kurz warum es im Regal steht …"></textarea>
       </div>
       <div class="mk-row mk-extra" id="mkEditRow" hidden>
         <button class="pill" id="mkRead">Gelesen</button>
@@ -804,7 +807,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.46.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.47.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -1506,6 +1509,7 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
     if (!b || !canWrite) return;
     if (!hasImage(b)) { openEditor(b); return; }
     mk.book = b; mk.sel = null; mk.crop = null; mk.edit = false; mk.aiReject = new Set(); mk.links = (b.links || []).slice(); renderLinks(); mk.tags = bookTags(b).slice(); renderTagPick();
+    $("#mkNote").value = b.note || "";
     mk.rating = Object.assign({}, b.rating || {}); renderRate();
     $("#mkEditRow").hidden = true;
     $("#mkReID").hidden = !sample;   // auch ohne Cover sichtbar: dann wird Titel/Autor über Buchdatenbanken vervollständigt
@@ -1529,6 +1533,7 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
     if (!b || !canWrite) return;
     if (mk.ctl) mk.ctl.abort();
     mk.book = b; mk.sel = null; mk.crop = null; mk.edit = true; mk.aiReject = new Set(); mk.links = (b.links || []).slice(); renderLinks(); mk.tags = bookTags(b).slice(); renderTagPick();
+    $("#mkNote").value = b.note || "";
     $("#mkImg").src = b.photoAssetId ? photoSrc(b) : srcOf(b);
     $("#mkSel").hidden = true; $("#mkGo").disabled = true;
     $("#mkCrop").src = srcOf(b);
@@ -1673,7 +1678,7 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
   }
   ["mkTitle","mkAuthor","mkIsbn"].forEach(id => $("#" + id).addEventListener("input", updateLinks));
 
-  // ---------- Links zum Buch (bleiben gespeichert und sind klickbar) ----------
+  // ---------- Infos: Links (bleiben gespeichert und sind klickbar) + eigene Notiz ----------
   function hostOf(u){ try { return new URL(u).hostname.replace(/^www\./, ""); } catch(_){ return String(u).slice(0, 40); } }
   function renderLinks(){
     $("#mkLinkList").innerHTML = (mk.links || []).map(u =>
@@ -1986,7 +1991,7 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
 
   function mkFields(){
     const t = $("#mkTitle").value.trim(), a = $("#mkAuthor").value.trim(), i = $("#mkIsbn").value.trim();
-    const u = { titleAuto: false, author: a || "", isbn: i || "", tags: (mk.tags || []).filter(tagById) };
+    const u = { titleAuto: false, author: a || "", isbn: i || "", tags: (mk.tags || []).filter(tagById), note: $("#mkNote").value.trim() };
     const r = {}; RKEYS.forEach(k => r[k] = rVal((mk.rating || {})[k]));
     const any = RKEYS.some(k => r[k] > 0);
     u.rating = any ? r : null; u.ratingSum = any ? ratingSum(r) : null;
