@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
+<script>try{var t=localStorage.getItem("tbr-theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch(_){}</script>
 <title>ToBeReadomizer</title>
 <script src="firebase-config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -38,9 +39,11 @@
     --spring:cubic-bezier(.34,1.56,.64,1);   /* expressive spatial spring */
     --emph:cubic-bezier(.2,0,0,1);
     --st:env(safe-area-inset-top,0px); --sb:env(safe-area-inset-bottom,0px);
+    --paper1:#dedace; --paper2:#cfc9b7; --paper3:#d7d0c1; --paper4:#c9c2ae;   /* Buch-Papier, 10 % abgedunkelt */
+    --paper5:#d6cfc1; --paper6:#d1caba; --paper7:#dbd6c7;
   }
   @media (prefers-color-scheme:dark){
-    :root{
+    :root:not([data-theme="light"]){
       --primary:hsl(var(--h) calc(var(--s) + 35%) 80%);
       --on-primary:hsl(var(--h) calc(var(--s) + 20%) 20%);
       --primary-container:hsl(var(--h) calc(var(--s) + 15%) 30%);
@@ -61,6 +64,27 @@
       --outline-variant:hsl(var(--h) 8% 30%);
       --inverse-surface:hsl(var(--h) 15% 90%); --inverse-on-surface:hsl(var(--h) 8% 19%);
     }
+  }
+  :root[data-theme="dark"]{
+    --primary:hsl(var(--h) calc(var(--s) + 35%) 80%);
+    --on-primary:hsl(var(--h) calc(var(--s) + 20%) 20%);
+    --primary-container:hsl(var(--h) calc(var(--s) + 15%) 30%);
+    --on-primary-container:hsl(var(--h) calc(var(--s) + 35%) 90%);
+    --secondary-container:hsl(var(--h) calc(var(--s) * .5) 26%);
+    --on-secondary-container:hsl(var(--h) 30% 88%);
+    --tertiary-container:hsl(calc(var(--h) + 60) 35% 28%);
+    --on-tertiary-container:hsl(calc(var(--h) + 60) 55% 89%);
+    --error:#F2B8B5; --on-error:#601410; --error-container:#8C1D18; --on-error-container:#F9DEDC;
+    --surface:hsl(var(--h) 12% 7%);
+    --surface-container-low:hsl(var(--h) 11% 10%);
+    --surface-container:hsl(var(--h) 10% 12%);
+    --surface-container-high:hsl(var(--h) 9% 16%);
+    --surface-container-highest:hsl(var(--h) 8% 21%);
+    --on-surface:hsl(var(--h) 15% 90%);
+    --on-surface-variant:hsl(var(--h) 10% 79%);
+    --outline:hsl(var(--h) 7% 58%);
+    --outline-variant:hsl(var(--h) 8% 30%);
+    --inverse-surface:hsl(var(--h) 15% 90%); --inverse-on-surface:hsl(var(--h) 8% 19%);
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   [hidden]{display:none!important}
@@ -120,17 +144,17 @@
   .b3d-front img,.b3d-lf img{width:100%;height:100%;object-fit:cover;display:block}
   .b3d-front::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(0,0,0,.2) 0,rgba(255,255,255,.16) 1.6%,rgba(0,0,0,0) 4.5%)}
   .b3d-back{inset:0;border-radius:12px 4px 4px 12px;transform:translateZ(calc(var(--bd)/-2)) rotateY(180deg);background:linear-gradient(90deg,#45403a,#322d28)}
-  .b3d-pr{left:50%;top:50%;width:var(--bd);height:100%;transform:translate(-50%,-50%) rotateY(90deg) translateZ(50cqw);background:repeating-linear-gradient(90deg,#f7f2e5 0 2px,#e6dfcb 2px 3.5px)}
-  .b3d-pt{left:50%;top:50%;width:100%;height:var(--bd);transform:translate(-50%,-50%) rotateX(90deg) translateZ(75cqw);background:repeating-linear-gradient(0deg,#f7f2e5 0 2px,#e6dfcb 2px 3.5px)}
-  .b3d-pb{left:50%;top:50%;width:100%;height:var(--bd);transform:translate(-50%,-50%) rotateX(-90deg) translateZ(75cqw);background:repeating-linear-gradient(0deg,#efe8d6 0 2px,#e0d8c2 2px 3.5px)}
-  .b3d-pf{inset:0;border-radius:4px 10.4px 10.4px 4px;transform:translateZ(calc(var(--bd)/2 - 1.5px));background:linear-gradient(90deg,#eee7d6,#f7f2e5 35%)}
+  .b3d-pr{left:50%;top:50%;width:var(--bd);height:100%;transform:translate(-50%,-50%) rotateY(90deg) translateZ(50cqw);background:repeating-linear-gradient(90deg,var(--paper1) 0 2px,var(--paper2) 2px 3.5px)}
+  .b3d-pt{left:50%;top:50%;width:100%;height:var(--bd);transform:translate(-50%,-50%) rotateX(90deg) translateZ(75cqw);background:repeating-linear-gradient(0deg,var(--paper1) 0 2px,var(--paper2) 2px 3.5px)}
+  .b3d-pb{left:50%;top:50%;width:100%;height:var(--bd);transform:translate(-50%,-50%) rotateX(-90deg) translateZ(75cqw);background:repeating-linear-gradient(0deg,var(--paper3) 0 2px,var(--paper4) 2px 3.5px)}
+  .b3d-pf{inset:0;border-radius:4px 10.4px 10.4px 4px;transform:translateZ(calc(var(--bd)/2 - 1.5px));background:linear-gradient(90deg,var(--paper5),var(--paper1) 35%)}
   .b3d-spine{left:50%;top:50%;width:var(--bd);height:100%;transform:translate(-50%,-50%) rotateY(-90deg) translateZ(50cqw);
     background:linear-gradient(90deg,#302b26,#544b41 55%,#28241f);display:flex;align-items:center;justify-content:center;overflow:hidden}
   .b3d-spine span{writing-mode:vertical-rl;font-size:calc(var(--bd)*.42);line-height:1.05;font-weight:600;letter-spacing:.05em;
     color:rgba(255,255,255,.85);white-space:nowrap;max-height:94%;overflow:hidden}
   .b3d-lid{position:absolute;inset:0;transform-style:preserve-3d;transform-origin:left center;transform:translateZ(calc(var(--bd)/2)) rotateY(var(--lopen,0deg));transition:transform .9s var(--emph)}
   .b3d-lf{position:absolute;inset:0;border-radius:4px 10.4px 10.4px 4px;overflow:hidden;backface-visibility:hidden;background:var(--surface-container-high)}
-  .b3d-lb{position:absolute;inset:0;border-radius:12px 4px 4px 12px;transform:rotateY(180deg);backface-visibility:hidden;background:linear-gradient(90deg,#e9e1cf,#f4eedd)}
+  .b3d-lb{position:absolute;inset:0;border-radius:12px 4px 4px 12px;transform:rotateY(180deg);backface-visibility:hidden;background:linear-gradient(90deg,var(--paper6),var(--paper7))}
   .b3d-in.opened .b3d-lid{--lopen:-155deg}
   @media (hover:hover){
     .tile:not(.selmode) .cov:hover .b3d-in{--ry:-34deg}
@@ -517,6 +541,10 @@
   .sortmenu button.on::before{content:"✓";position:absolute;left:12px}
   .smcap{font-size:12px;font-weight:600;color:var(--on-surface-variant);padding:6px 12px 4px}
   .smsep{height:1px;background:var(--outline-variant);margin:4px 6px}
+  /* Einstellungen öffnen immer mittig auf dem Bildschirm */
+  #settingsMenu{position:fixed;left:50%;top:50%;right:auto;margin:0;transform:translate(-50%,-50%);width:min(86vw,340px);min-width:0;
+    max-height:calc(100vh - var(--st) - 40px);overflow:auto;z-index:30;animation:popc .25s var(--emph)}
+  @keyframes popc{from{transform:translate(-50%,-50%) scale(.85);opacity:0}to{transform:translate(-50%,-50%);opacity:1}}
   #settingsMenu{min-width:250px}
   #settingsMenu .smopt{display:flex;align-items:center;position:relative;border:0;background:transparent;color:var(--on-surface);font-family:inherit;font-size:15px;text-align:left;height:40px;padding:0 12px 0 34px;border-radius:10px;cursor:pointer;touch-action:manipulation}
   #settingsMenu .smopt:active{background:var(--surface-container-highest)}
@@ -599,6 +627,7 @@
         <button class="hbtn add" id="addBtn" hidden aria-label="Buch hinzufügen"><span class="msr" aria-hidden="true">add</span><span class="fb" aria-hidden="true">+</span></button>
         <button class="hbtn" id="settingsBtn" aria-label="Einstellungen" aria-haspopup="true" aria-expanded="false"><span class="msr" aria-hidden="true">settings</span><span class="fb" aria-hidden="true">⚙</span></button>
         <div class="sortmenu" id="settingsMenu" hidden role="menu" aria-label="Einstellungen">
+          <span id="appVersionTop" style="position:absolute;top:8px;right:12px;font-size:11px;font-weight:600;color:var(--on-surface-variant);opacity:.8;pointer-events:none">v</span>
           <span class="smcap">Daten</span>
           <label class="smopt" id="csvLabel" hidden><span class="msr" aria-hidden="true">upload_file</span>CSV / ZIP importieren<input type="file" id="csvFile" accept=".csv,.zip,text/csv,text/plain,application/zip,application/x-zip-compressed"></label>
           <button id="csvExportBtn" hidden role="menuitem"><span class="msr" aria-hidden="true">table_view</span>Als CSV exportieren</button>
@@ -618,6 +647,11 @@
             </div>
             <div id="shareList" style="padding:0 12px 8px"></div>
           </div>
+          <div class="smsep"></div>
+          <span class="smcap">Darstellung</span>
+          <button class="themeOpt" data-theme="auto" role="menuitemradio">Wie System</button>
+          <button class="themeOpt" data-theme="light" role="menuitemradio">Hell</button>
+          <button class="themeOpt" data-theme="dark" role="menuitemradio">Dunkel</button>
           <div class="smsep"></div>
           <button id="logoutBtn" hidden role="menuitem"><span class="msr" aria-hidden="true">logout</span>Abmelden</button>
           <div class="smsep"></div>
@@ -842,7 +876,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.51.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.52.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -1708,7 +1742,7 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
           if (!r.width) return;
           const xF = Math.min(1, Math.max(0, (r.left + r.width / 2) / Math.max(1, window.innerWidth)));
           const yF = Math.min(1, Math.max(0, (r.top + window.scrollY + r.height / 2) / docH));
-          el.style.setProperty("--sph", (Math.sin((xF * 0.65 + yF * 0.35) * Math.PI * 2) * 18).toFixed(2));
+          el.style.setProperty("--sph", (Math.sin((xF * 0.65 + yF * 0.35) * Math.PI * 2) * (coarse ? 18 : 3)).toFixed(2));   // Desktop: nur 2-3°, Touch: kräftig
           io.observe(el);
         });
       };
@@ -3233,6 +3267,21 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
     $("#settingsMenu").hidden = false; $("#settingsBtn").setAttribute("aria-expanded", "true"); $("#settingsBtn").classList.add("on");
   });
   document.addEventListener("click", e => { if (!$("#settingsMenu").hidden && !e.target.closest("#settingsMenu, #settingsBtn")) closeSettingsMenu(); });
+  // Darstellung: Hell / Dunkel / Wie System (wird früh im <head> gesetzt, hier nur Umschaltung)
+  const applyTheme = m => {
+    if (m === "dark" || m === "light") document.documentElement.setAttribute("data-theme", m);
+    else document.documentElement.removeAttribute("data-theme");
+    document.querySelectorAll("#settingsMenu .themeOpt").forEach(b => b.classList.toggle("on", b.dataset.theme === m));
+  };
+  let themeMode = "auto";
+  try { themeMode = localStorage.getItem("tbr-theme") || "auto"; } catch(_){}
+  applyTheme(themeMode);
+  document.querySelectorAll("#settingsMenu .themeOpt").forEach(b => b.addEventListener("click", () => {
+    themeMode = b.dataset.theme;
+    try { localStorage.setItem("tbr-theme", themeMode); } catch(_){}
+    applyTheme(themeMode); closeSettingsMenu();
+  }));
+
   $("#logoutBtn").addEventListener("click", async () => {
     closeSettingsMenu();
     try { const a = await claude.use("auth"); if (a && a.signOut) await a.signOut(); } catch(_){}
@@ -3424,6 +3473,7 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
   // ---------- Init ----------
   async function init(){
     $("#appVersion").textContent = "Version " + APP_VERSION;
+    const avt = $("#appVersionTop"); if (avt) avt.textContent = "v" + APP_VERSION;
     db = await claude.use("db");
     if (!db){
       $("#count").textContent = "";
