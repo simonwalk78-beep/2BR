@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<script>try{var t=localStorage.getItem("tbr-theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch(_){}</script>
+<script>try{var t=localStorage.getItem("tbr-theme")||"dark";if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch(_){}</script>
 <title>ToBeReadomizer</title>
 <script src="firebase-config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -102,7 +102,8 @@
   .wrap{max-width:840px;margin:0 auto;padding:calc(var(--st) + 20px) 16px calc(var(--sb) + 132px)}
 
   /* Large top app bar */
-  header.nav{padding:8px 8px 0}
+  header.nav{position:relative;padding:8px 8px 0}
+  #pageVersion{position:absolute;top:9px;right:8px;font-size:12px;font-weight:500;letter-spacing:.02em;color:var(--outline);opacity:.85}
   .eyebrow{margin:0 0 4px;font-size:14px;font-weight:500;letter-spacing:.01em;color:var(--primary);min-height:18px}
   h1{margin:0;font-size:clamp(34px,9vw,45px);line-height:1.1;font-weight:800;letter-spacing:-.02em;font-variation-settings:"wdth" 118,"opsz" 72;color:var(--on-surface)}
 
@@ -133,7 +134,7 @@
   /* ---------- 3D-Hardcover ---------- */
   .b3d{position:relative;width:100%;aspect-ratio:2/3;container-type:inline-size;perspective:1100px;--bd:calc(var(--dp,10)*1cqw);cursor:pointer;transform-style:preserve-3d}
   /* Wellen-Kippen nur für Bücher am Bildschirm (Klasse .wv setzt der IntersectionObserver) – nur um die Y-Achse */
-  .b3d.wv{transform:rotateY(calc(var(--swf,0) * var(--sph,0) * 1deg));will-change:transform}
+  .b3d.wv{transform:rotateY(calc((var(--sws,0) * var(--sp,0) + var(--swc,0) * var(--sq,0)) * 32deg));will-change:transform}
   @supports not (width: 1cqw){ .b3d{--bd:18px} }
   .b3d-in{position:absolute;inset:0;transform-style:preserve-3d;transform:rotateY(var(--ry,0deg));transition:transform .6s var(--spring)}
   @media (hover:none){   /* Touch-Geräte ohne Hover: Bücher stehen leicht gedreht, damit das 3D sichtbar bleibt */
@@ -567,7 +568,7 @@
 
 <main class="wrap">
   <header class="nav">
-    <p class="eyebrow" id="count">Lade Bibliothek …</p>
+    <p class="eyebrow" id="count">Lade Bibliothek …</p><span id="pageVersion" aria-hidden="true"></span>
     <h1>ToBeReadomizer</h1>
   </header>
   <div class="hero" id="hero">
@@ -627,7 +628,6 @@
         <button class="hbtn add" id="addBtn" hidden aria-label="Buch hinzufügen"><span class="msr" aria-hidden="true">add</span><span class="fb" aria-hidden="true">+</span></button>
         <button class="hbtn" id="settingsBtn" aria-label="Einstellungen" aria-haspopup="true" aria-expanded="false"><span class="msr" aria-hidden="true">settings</span><span class="fb" aria-hidden="true">⚙</span></button>
         <div class="sortmenu" id="settingsMenu" hidden role="menu" aria-label="Einstellungen">
-          <span id="appVersionTop" style="position:absolute;top:8px;right:12px;font-size:11px;font-weight:600;color:var(--on-surface-variant);opacity:.8;pointer-events:none">v</span>
           <span class="smcap">Daten</span>
           <label class="smopt" id="csvLabel" hidden><span class="msr" aria-hidden="true">upload_file</span>CSV / ZIP importieren<input type="file" id="csvFile" accept=".csv,.zip,text/csv,text/plain,application/zip,application/x-zip-compressed"></label>
           <button id="csvExportBtn" hidden role="menuitem"><span class="msr" aria-hidden="true">table_view</span>Als CSV exportieren</button>
@@ -876,7 +876,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.52.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.53.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -1724,39 +1724,50 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
   $("#mkClose").addEventListener("click", closeMarker);
   $("#marker").addEventListener("click", e => { if (e.target.id === "marker") closeMarker(); });
 
-  // Wellen-Kippen der 3D-Bücher beim Scrollen: die Welle läuft von links nach rechts
-  // und von oben nach unten (Phase aus Bildschirm-x und Seiten-y), Stärke aus Scroll-Tempo.
-  // Performance: nur Bücher im/nah am Sichtbereich werden gekippt (IntersectionObserver),
-  // Updates werden pro Frame zusammengefasst (rAF) und im Stillstand ganz ausgesetzt.
+  // Laufende Welle beim Scrollen: direkt an die Scrollposition gekoppelt, zeitversetzt von
+  // links nach rechts (Phasen-Versatz über die Bildschirmbreite), Bücher schlagen maximal aus.
+  // tilt = A·sin(θ − kx) = A·[sinθ·cos(kx) − cosθ·sin(kx)] → pro Buch --sp/--sq, global --sws/--swc.
+  // Performance: nur Bücher im/nah am Sichtbereich (IntersectionObserver), Updates im rAF,
+  // nach dem Scrollen wird die Welle weich zurückgedreht.
   try {
     if (!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)){
-      let amp = 0, lastY = window.scrollY, lastT = performance.now(), idle = null, raf = 0;
-      const coarse = !!(window.matchMedia && matchMedia("(pointer: coarse)").matches);   // Touch-Geräte (iPhone/iPad): kräftigere Welle
+      let amp = 0, decay = false, lastY = window.scrollY, lastT = performance.now(), idle = null, raf = 0;
       const io = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle("wv", e.isIntersecting)),
         {rootMargin: "160px 0px"});
+      const K = Math.PI * 1.5;   // Verzögerung von links nach rechts (¾ Umlauf über die Breite)
       const measure = () => {
-        const docH = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
         document.querySelectorAll(".b3d").forEach(el => {
           if (el.closest("#marker")) return;   // das geöffnete Buch im Dialog bleibt ruhig
           const r = el.getBoundingClientRect();
           if (!r.width) return;
           const xF = Math.min(1, Math.max(0, (r.left + r.width / 2) / Math.max(1, window.innerWidth)));
-          const yF = Math.min(1, Math.max(0, (r.top + window.scrollY + r.height / 2) / docH));
-          el.style.setProperty("--sph", (Math.sin((xF * 0.65 + yF * 0.35) * Math.PI * 2) * (coarse ? 18 : 3)).toFixed(2));   // Desktop: nur 2-3°, Touch: kräftig
+          el.style.setProperty("--sp", Math.cos(K * xF).toFixed(3));
+          el.style.setProperty("--sq", (-Math.sin(K * xF)).toFixed(3));
           io.observe(el);
         });
       };
       window.__wave3d = measure;   // nach jedem Rendern der Kacheln/Bühne neu messen
+      const step = () => {
+        raf = 0;
+        if (decay) amp *= 0.86;    // nach dem Scrollen weich zurückdrehen
+        const st = document.documentElement.style;
+        if (amp <= 0.004){
+          amp = 0; decay = false;
+          st.setProperty("--sws", "0"); st.setProperty("--swc", "0");
+          return;
+        }
+        const th = window.scrollY * 0.014;   // Welle direkt an die Scrollposition gekoppelt
+        st.setProperty("--sws", (amp * Math.sin(th)).toFixed(3));
+        st.setProperty("--swc", (amp * Math.cos(th)).toFixed(3));
+        raf = requestAnimationFrame(step);
+      };
       window.addEventListener("scroll", () => {
         const now = performance.now(), y = window.scrollY;
         const v = Math.abs(y - lastY) / Math.max(8, now - lastT);
         lastY = y; lastT = now;
-        amp = Math.min(coarse ? 1.35 : 1, amp * 0.82 + v * (coarse ? 0.6 : 0.25));
-        if (!raf) raf = requestAnimationFrame(() => {
-          raf = 0;
-          if (amp > 0.004) document.documentElement.style.setProperty("--swf", (Math.sin(window.scrollY * 0.016) * amp).toFixed(3));
-        });
-        clearTimeout(idle); idle = setTimeout(() => { amp = 0; document.documentElement.style.setProperty("--swf", "0"); }, 240);
+        amp = Math.min(1, amp * 0.85 + v * 0.5);
+        if (!raf) raf = requestAnimationFrame(step);
+        clearTimeout(idle); idle = setTimeout(() => { decay = true; }, 150);
       }, {passive:true});
       window.addEventListener("resize", measure);
     }
@@ -3273,8 +3284,8 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
     else document.documentElement.removeAttribute("data-theme");
     document.querySelectorAll("#settingsMenu .themeOpt").forEach(b => b.classList.toggle("on", b.dataset.theme === m));
   };
-  let themeMode = "auto";
-  try { themeMode = localStorage.getItem("tbr-theme") || "auto"; } catch(_){}
+  let themeMode = "dark";   // startet immer in der Dark-Version, sofern nicht explizit anders gewählt
+  try { themeMode = localStorage.getItem("tbr-theme") || "dark"; } catch(_){}
   applyTheme(themeMode);
   document.querySelectorAll("#settingsMenu .themeOpt").forEach(b => b.addEventListener("click", () => {
     themeMode = b.dataset.theme;
@@ -3473,7 +3484,7 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
   // ---------- Init ----------
   async function init(){
     $("#appVersion").textContent = "Version " + APP_VERSION;
-    const avt = $("#appVersionTop"); if (avt) avt.textContent = "v" + APP_VERSION;
+    const pv = $("#pageVersion"); if (pv) pv.textContent = "v" + APP_VERSION;
     db = await claude.use("db");
     if (!db){
       $("#count").textContent = "";
