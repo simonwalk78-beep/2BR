@@ -881,7 +881,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.55.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.56.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -1143,7 +1143,7 @@
       ${covHtml}
       <span class="lt" ${canWrite && !selMode ? 'data-act="rename" title="Titel ändern"' : ""}>${esc(b.title || "Ohne Titel")}</span>
       <span class="la">${esc(b.author || "")}</span>
-      ${starsHtmlOf(b) || `<span class="loff" aria-label="Keine Bewertung">–</span>`}
+      ${starsSumHtmlOf(b) || `<span class="loff" aria-label="Keine Bewertung">–</span>`}
       <span class="ldots">${bookTags(b).map(id => tagDot(tagById(id))).join("")}</span>
       ${canWrite && !selMode ? `<span class="lacts"><button data-act="edit" aria-label="Bearbeiten"><span class="msr" aria-hidden="true">edit</span></button><button data-act="del" aria-label="Löschen"><span class="msr" aria-hidden="true">delete</span></button></span>` : ""}
     </div>`;
@@ -2695,6 +2695,9 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
   const starsHtmlOf = b => !hasRating(b) ? "" : viewer
     ? `<span class="rstars" aria-label="Gesamtbewertung ${fmtNum(b.stars)}"><span aria-hidden="true">★</span><span class="sum">${fmtNum(b.stars)}</span></span>`
     : starsHtml(b.rating, true);
+  // Listenansicht: immer nur ein Stern mit dem Gesamtwert (keine Einzelsterne)
+  const starsSumHtmlOf = b => !hasRating(b) ? ""
+    : `<span class="rstars" aria-label="Bewertung ${fmtNum(bookStars(b))} von 5"><span aria-hidden="true">★</span><span class="sum">${fmtNum(bookStars(b))}</span></span>`;
   const tagSortKey = b => { const t = tagById(bookTags(b)[0]); return t ? t.name : ""; };
   const coll = new Intl.Collator("de", { sensitivity: "base", numeric: true });
   // ignore leading articles: "Der Process" sorts under P
