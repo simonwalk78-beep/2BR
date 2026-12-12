@@ -256,7 +256,6 @@
   .sortbar .chip{height:40px;border-radius:999px}
   .sortbar [hidden]{display:none}
   .gridempty{grid-column:1/-1;text-align:center;color:var(--on-surface-variant);font-size:14px;padding:24px 8px}
-  .tile.archived img{filter:grayscale(.85);opacity:.7}
   .tile .restore{margin-top:6px;border:0;border-radius:999px;height:28px;padding:0 12px;font-size:12px;font-weight:600;cursor:pointer;color:var(--on-secondary-container);background:var(--secondary-container)}
   details summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;padding:0 8px}
   details summary::-webkit-details-marker{display:none}
@@ -388,7 +387,6 @@
   .lrow.cov{grid-template-columns:30px minmax(120px,2fr) minmax(84px,1.1fr) auto auto auto}
   .lrow .lcov{width:30px;height:45px;border-radius:3px 6px 6px 3px;overflow:hidden}
   .lrow .lcov img{width:100%;height:100%;aspect-ratio:2/3;object-fit:cover;display:block}
-  .lrow.archived .lcov img{filter:grayscale(.85);opacity:.7}
   .lrow:focus-visible{outline:2px solid var(--primary);outline-offset:-2px;border-radius:12px}
   .lrow .la{color:var(--on-surface-variant);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .lrow .lt{font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -630,6 +628,7 @@
         <button class="hbtn" id="searchBtn" aria-label="Suchen" aria-expanded="false"><span class="msr" aria-hidden="true">search</span><span class="fb" aria-hidden="true">⌕</span></button>
         <button class="hbtn" id="sortBtn" aria-label="Sortieren" aria-haspopup="true" aria-expanded="false"><span class="msr" aria-hidden="true">swap_vert</span><span class="fb" aria-hidden="true">⇅</span></button>
         <button class="hbtn" id="viewBtn" aria-label="Listenansicht" aria-pressed="false"><span class="msr" aria-hidden="true">view_agenda</span><span class="fb" aria-hidden="true">≡</span></button>
+        <button class="hbtn" id="covBtn" aria-label="Echte Cover anzeigen" aria-pressed="true"><span class="msr" aria-hidden="true">image</span><span class="fb" aria-hidden="true">▣</span></button>
         <button class="hbtn" id="selStart" hidden aria-label="Auswählen"><span class="msr" aria-hidden="true">checklist</span><span class="fb" aria-hidden="true">☑︎</span></button>
         <button class="hbtn add" id="addBtn" hidden aria-label="Buch hinzufügen"><span class="msr" aria-hidden="true">add</span><span class="fb" aria-hidden="true">+</span></button>
         <button class="hbtn" id="settingsBtn" aria-label="Einstellungen" aria-haspopup="true" aria-expanded="false"><span class="msr" aria-hidden="true">settings</span><span class="fb" aria-hidden="true">⚙</span></button>
@@ -658,7 +657,6 @@
           <button class="themeOpt" data-theme="auto" role="menuitemradio">Wie System</button>
           <button class="themeOpt" data-theme="light" role="menuitemradio">Hell</button>
           <button class="themeOpt" data-theme="dark" role="menuitemradio">Dunkel</button>
-          <button id="listCovBtn" role="menuitemcheckbox" aria-pressed="true">Cover in Listen anzeigen</button>
           <div class="smsep"></div>
           <button id="logoutBtn" hidden role="menuitem"><span class="msr" aria-hidden="true">logout</span>Abmelden</button>
           <div class="smsep"></div>
@@ -883,7 +881,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.54.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.55.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -933,6 +931,8 @@
     return uri;
   }
   const srcOf = b => b.url || (b.assetId ? "/_blob/" + b.assetId : placeholderCover(b));
+  // Umschalter (Kopfzeile): echte Covers zeigen (Default) oder überall Leinen-Platzhalter
+  const dispCover = b => listCov === "1" || !hasImage(b) ? srcOf(b) : placeholderCover(b);
   // ---- 3D-Hardcover: Dicke pro Buch stabil (Hash aus der ID), Seiten/Rücken als eigene Flächen ----
   function depthOf(b){
     let h = 0; const s = String((b && b.id) || "");
@@ -940,7 +940,7 @@
     return 15 + (h % 11);   // --dp: 15-25 → Buchdicke = 15-25 % der Coverbreite
   }
   function b3dFaces(b, lid){
-    const img = `<img src="${esc(srcOf(b))}" alt="${esc(b.title || "Ohne Titel")}" loading="lazy">`;
+    const img = `<img src="${esc(dispCover(b))}" alt="${esc(b.title || "Ohne Titel")}" loading="lazy">`;
     const st = esc(b.title || "Ohne Titel");
     const faces = `
         <div class="b3d-f b3d-back"></div>
@@ -1138,9 +1138,8 @@
   function listRowHtml(b, kind){
     const isArchived = kind !== "pool";
     const rowAct = !isArchived ? 'data-act="show"' : (canWrite ? 'data-act="edit"' : "");
-    const withCov = listCov === "1";
-    const covHtml = withCov ? `<span class="lcov"><img src="${esc(srcOf(b))}" alt="" loading="lazy"></span>` : "";
-    return `<div class="lrow${withCov ? " cov" : ""}${isArchived ? " archived" : ""}${selMode ? " selmode" : ""}${selMode && selected.has(b.id) ? " picked" : ""}" data-id="${esc(b.id)}" ${rowAct} ${selMode ? `role="checkbox" aria-checked="${selected.has(b.id)}" tabindex="0"` : ""}>
+    const covHtml = `<span class="lcov"><img src="${esc(dispCover(b))}" alt="" loading="lazy"></span>`;
+    return `<div class="lrow cov${isArchived ? " archived" : ""}${selMode ? " selmode" : ""}${selMode && selected.has(b.id) ? " picked" : ""}" data-id="${esc(b.id)}" ${rowAct} ${selMode ? `role="checkbox" aria-checked="${selected.has(b.id)}" tabindex="0"` : ""}>
       ${covHtml}
       <span class="lt" ${canWrite && !selMode ? 'data-act="rename" title="Titel ändern"' : ""}>${esc(b.title || "Ohne Titel")}</span>
       <span class="la">${esc(b.author || "")}</span>
@@ -1169,10 +1168,9 @@
     return keys.map(k => {
       const g = groups.get(k), rated = g.filter(hasRating);
       const avg = rated.length ? rated.reduce((s,b) => s + bookStars(b), 0) / rated.length : null;
-      const total = g.reduce((s,b) => s + bookStars(b), 0);
       const tagIds = [...new Set(g.flatMap(bookTags))];
       const head = `<div class="lhead"><b>${esc(k || "Ohne Autor")}</b>`
-        + `<span class="ls">Ø ${avg == null ? "–" : fmtNum(avg)} ★${viewer ? "" : ` · Σ ${fmtNum(total)}`} · ${g.length === 1 ? "1 Buch" : g.length + " Bücher"}</span>`
+        + `<span class="ls">Ø ${avg == null ? "–" : fmtNum(avg)} ★ · ${g.length === 1 ? "1 Buch" : g.length + " Bücher"}</span>`
         + `<span class="ldots">${tagIds.map(id => tagDot(tagById(id))).join("")}</span></div>`;
       return head + g.map(b => listRowHtml(b, kind)).join("");
     }).join("");
@@ -3303,21 +3301,25 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
     try { localStorage.setItem("tbr-theme", themeMode); } catch(_){}
     applyTheme(themeMode); closeSettingsMenu();
   }));
-  // Cover in Listenansicht ein-/ausblenden (Default: an)
+  // Covers: echte Cover oder Leinen-Platzhalter (Default: echte) – Button in der Kopfzeile neben der Ansichtsumschaltung
   let listCov = "1";
   try { listCov = localStorage.getItem("tbr-listcov") || "1"; } catch(_){}
   const applyListCov = () => {
-    const btn = $("#listCovBtn"); if (!btn) return;
-    btn.classList.toggle("on", listCov === "1");
-    btn.setAttribute("aria-pressed", listCov === "1" ? "true" : "false");
+    const btn = $("#covBtn"); if (!btn) return;
+    const on = listCov === "1";
+    btn.classList.toggle("on", !on);   // hervorgehoben, solange Platzhalter-Modus aktiv ist
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    btn.setAttribute("aria-label", on ? "Platzhalter-Cover anzeigen" : "Echte Cover anzeigen");
+    const ic = btn.querySelector(".msr"); if (ic) ic.textContent = on ? "image" : "hide_image";
   };
   applyListCov();
-  const listCovBtn = $("#listCovBtn");
-  if (listCovBtn) listCovBtn.addEventListener("click", () => {
+  const covBtn = $("#covBtn");
+  if (covBtn) covBtn.addEventListener("click", () => {
     listCov = listCov === "1" ? "0" : "1";
     try { localStorage.setItem("tbr-listcov", listCov); } catch(_){}
     applyListCov();
     renderLib();
+    if ($("#book")) renderStage(false);   // Würfel-Stage mit umschalten, falls gerade ein Buch gezeigt wird
   });
 
   $("#logoutBtn").addEventListener("click", async () => {
@@ -3655,7 +3657,7 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
       if (schedulePublic) schedulePublic();
       const cur = dicePool().find(b => b.id === currentId);
       if (!cur) { currentId = null; renderStage(false); }
-      else if (!document.querySelector("#book img") || document.querySelector("#book img").getAttribute("src") !== srcOf(cur)) renderStage(false);
+      else if (!document.querySelector("#book img") || document.querySelector("#book img").getAttribute("src") !== dispCover(cur)) renderStage(false);
       else { $("#title").textContent = cur.title || "Ohne Titel"; renderMeta(cur); $("#shuffle").disabled = false; }
       first = false;
     }, err => {
