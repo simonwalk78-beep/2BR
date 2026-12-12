@@ -385,6 +385,10 @@
   /* Listenansicht */
   #grid.list{display:block}
   .lrow{display:grid;grid-template-columns:minmax(130px,2fr) minmax(84px,1.1fr) auto auto auto;align-items:center;gap:10px;padding:8px 6px;border-bottom:1px solid var(--outline-variant);cursor:pointer}
+  .lrow.cov{grid-template-columns:30px minmax(120px,2fr) minmax(84px,1.1fr) auto auto auto}
+  .lrow .lcov{width:30px;height:45px;border-radius:3px 6px 6px 3px;overflow:hidden}
+  .lrow .lcov img{width:100%;height:100%;aspect-ratio:2/3;object-fit:cover;display:block}
+  .lrow.archived .lcov img{filter:grayscale(.85);opacity:.7}
   .lrow:focus-visible{outline:2px solid var(--primary);outline-offset:-2px;border-radius:12px}
   .lrow .la{color:var(--on-surface-variant);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .lrow .lt{font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -406,6 +410,8 @@
   .lhead .ldots{margin-left:auto}
   @media (max-width:600px){
     .lrow{grid-template-columns:minmax(96px,1.6fr) minmax(64px,1fr) auto auto auto;gap:8px;padding:8px 4px}
+    .lrow.cov{grid-template-columns:24px minmax(96px,1.6fr) minmax(64px,1fr) auto auto auto}
+    .lrow .lcov{width:24px;height:36px}
     .lrow .la{font-size:12px}
     .lrow .lt{font-size:13px}
     .lhead{padding:14px 4px 6px}
@@ -599,7 +605,7 @@
     <div class="opts">
       <button class="keep" data-choice="keep"><span class="msr" aria-hidden="true">check</span>Behalten<small>bleibt im Pool</small></button>
       <button class="read" data-choice="read"><span class="msr" aria-hidden="true">auto_stories</span>Gelesen<small>& bewerten</small></button>
-      <button class="arch" data-choice="archive"><span class="msr" aria-hidden="true">archive</span>Archivieren<small>aufheben</small></button>
+      <button class="arch" data-choice="archive"><span class="msr" aria-hidden="true">archive</span>In Explore legen<small>aufheben</small></button>
       <button class="del" data-choice="delete"><span class="msr" aria-hidden="true">delete</span>Löschen<small>endgültig</small></button>
     </div>
   </div>
@@ -652,6 +658,7 @@
           <button class="themeOpt" data-theme="auto" role="menuitemradio">Wie System</button>
           <button class="themeOpt" data-theme="light" role="menuitemradio">Hell</button>
           <button class="themeOpt" data-theme="dark" role="menuitemradio">Dunkel</button>
+          <button id="listCovBtn" role="menuitemcheckbox" aria-pressed="true">Cover in Listen anzeigen</button>
           <div class="smsep"></div>
           <button id="logoutBtn" hidden role="menuitem"><span class="msr" aria-hidden="true">logout</span>Abmelden</button>
           <div class="smsep"></div>
@@ -788,7 +795,7 @@
       </div>
       <div class="mk-row mk-extra" id="mkEditRow" hidden>
         <button class="pill" id="mkRead">Gelesen</button>
-        <button class="pill" id="mkArch">Archivieren</button>
+        <button class="pill" id="mkArch">In Explore legen</button>
         <button class="pill danger" id="mkDel">Löschen</button>
       </div>
     </div>
@@ -876,7 +883,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.53.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.54.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -1069,7 +1076,7 @@
       let head, text;
       if (!books.length){ head = "Noch keine Bücher"; text = canWrite ? "Lade unten Buchcover hoch – dann zeige ich dir zufällig eins." : "Hier wurden noch keine Bücher eingepflegt."; }
       else if (!pool.length && poolTags.length && active().length){ head = "Keine Treffer"; text = "Kein Buch im Pool hat diese Tags. Wähl oben andere Tags oder „Alle“."; }
-      else if (!pool.length){ head = viewer ? "Noch nichts Gelesenes" : "Pool ist leer"; text = viewer ? "Gelesene Bücher erscheinen hier – der Würfel entscheidet, welches angezeigt wird." : "Alle Bücher sind archiviert. Hol unten in Explore welche zurück."; }
+      else if (!pool.length){ head = viewer ? "Noch nichts Gelesenes" : "Pool ist leer"; text = viewer ? "Gelesene Bücher erscheinen hier – der Würfel entscheidet, welches angezeigt wird." : "Alle Bücher liegen in Explore. Hol unten welche zurück."; }
       else { head = `${pool.length} ${pool.length === 1 ? "Buch wartet" : "Bücher warten"}`; text = "Tippe auf „Zufälliges Buch“ – der Würfel entscheidet."; }
       stage.innerHTML = `<div class="empty glass"><div><b>${esc(head)}</b>${esc(text)}</div></div>`;
       $("#title").textContent = ""; $("#hint").textContent = ""; renderMeta(null); $("#markBtn").hidden = true;
@@ -1131,7 +1138,10 @@
   function listRowHtml(b, kind){
     const isArchived = kind !== "pool";
     const rowAct = !isArchived ? 'data-act="show"' : (canWrite ? 'data-act="edit"' : "");
-    return `<div class="lrow${isArchived ? " archived" : ""}${selMode ? " selmode" : ""}${selMode && selected.has(b.id) ? " picked" : ""}" data-id="${esc(b.id)}" ${rowAct} ${selMode ? `role="checkbox" aria-checked="${selected.has(b.id)}" tabindex="0"` : ""}>
+    const withCov = listCov === "1";
+    const covHtml = withCov ? `<span class="lcov"><img src="${esc(srcOf(b))}" alt="" loading="lazy"></span>` : "";
+    return `<div class="lrow${withCov ? " cov" : ""}${isArchived ? " archived" : ""}${selMode ? " selmode" : ""}${selMode && selected.has(b.id) ? " picked" : ""}" data-id="${esc(b.id)}" ${rowAct} ${selMode ? `role="checkbox" aria-checked="${selected.has(b.id)}" tabindex="0"` : ""}>
+      ${covHtml}
       <span class="lt" ${canWrite && !selMode ? 'data-act="rename" title="Titel ändern"' : ""}>${esc(b.title || "Ohne Titel")}</span>
       <span class="la">${esc(b.author || "")}</span>
       ${starsHtmlOf(b) || `<span class="loff" aria-label="Keine Bewertung">–</span>`}
@@ -1558,7 +1568,7 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
       } else if (choice === "archive"){
         pendingDecision = false; currentId = null;
         await archiveBook(b);
-        setStatus(`„${name}“ wurde archiviert.`);
+        setStatus(`„${name}“ liegt jetzt in Explore.`);
       } else if (choice === "delete"){
         const ok = await deleteBook(b, true);
         if (ok){ pendingDecision = false; currentId = null; setStatus(`„${name}“ wurde gelöscht.`); }
@@ -1658,7 +1668,7 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
     $("#mkMsg").textContent = "Ändere die Angaben oder setz ein neues Cover: im Bild markieren, einfügen oder hochladen.";
     $("#mkUse").textContent = "Speichern";
     $("#mkBack").textContent = "Im Bild markieren"; $("#mkBack").hidden = !hasImage(b);
-    $("#mkArch").textContent = isArch(b) ? "Zurück in den Pool" : "Archivieren";
+    $("#mkArch").textContent = isArch(b) ? "Zurück in den Pool" : "In Explore legen";
     $("#mkRead").textContent = isRead(b) ? "Zurück in den Pool" : "Gelesen";
     mk.rating = Object.assign({}, b.rating || {}); renderRate();
     $("#mkEditRow").hidden = false; $("#mkTitleOnly").hidden = true;
@@ -1709,7 +1719,7 @@ Beispiel: {"isCover": true, "candidates": [{"title": "Der Process", "author": "F
     mkSave(async () => {
       if (isArch(b)) await restoreBook(b);
       else { await archiveBook(b); if (currentId === b.id){ currentId = null; pendingDecision = false; } }
-    }, isArch(b) ? "Wieder im Pool." : "Archiviert.");
+    }, isArch(b) ? "Wieder im Pool." : "In Explore verschoben.");
   });
   $("#mkDel").addEventListener("click", async () => {
     const b = mk.book; if (!b) return;
@@ -2173,7 +2183,7 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
   }
   async function mkSave(fn, okMsg){
     const btns = document.querySelectorAll("#mkStep2 button"); btns.forEach(x => x.disabled = true);
-    try { await fn(); closeMarker(); toast(okMsg); }
+    try { await fn(); toast(okMsg); }   // Dialog bleibt offen – Schließen nur über X oder Klick daneben
     catch(_){ toast("Speichern hat nicht geklappt."); }
     finally { btns.forEach(x => x.disabled = false); }
   }
@@ -2279,7 +2289,7 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
 
   // ---------- Import: CSV or ZIP (our export) ----------
   // A Titel · B Autor · C Flow · D Stil · E Setting · F Story · G Herz; optional by header:
-  // Kategorie, Tags, ISBN, Hinzugefügt, Gelesen am, Archiviert am, Cover, Cover-Datei, Originalfoto-Datei
+  // Kategorie, Tags, ISBN, Hinzugefügt, Gelesen am, Explore am, Cover, Cover-Datei, Originalfoto-Datei
   const csv = { rows: [], target: "pool", files: null, hasCat: false };
   function parseCSV(text){
     text = text.replace(/^﻿/, "");
@@ -2308,7 +2318,7 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
   }
   const isNumLike = v => v === "" || /^\s*\d+([.,]\d+)?\s*$/.test(v);
   const dupKey = (t, a) => (titleKey(t) + "|" + String(a || "").trim()).toLowerCase();
-  const catFrom = v => { v = norm(v); return /^gelesen|^read/.test(v) ? "read" : /^archiv|^arch/.test(v) ? "arch" : /^pool/.test(v) ? "pool" : null; };
+  const catFrom = v => { v = norm(v); return /^gelesen|^read/.test(v) ? "read" : /^archiv|^arch|^explore|^exp/.test(v) ? "arch" : /^pool/.test(v) ? "pool" : null; };
   const parseDate = v => { const m = String(v || "").match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
     return m ? new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 12), +(m[5] || 0)).getTime() : null; };
 
@@ -2355,7 +2365,7 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
         cat: catFrom(at(r, "kategorie")) || fileCat || null,
         tags: at(r, "tags").split(/\s*,\s*/).map(t => t.trim().slice(0, 40)).filter(Boolean),
         isbn: at(r, "isbn"),
-        addedAt: parseDate(at(r, "hinzugefugt")), readAt: parseDate(at(r, "gelesenam")), archivedAt: parseDate(at(r, "archiviertam")),
+        addedAt: parseDate(at(r, "hinzugefugt")), readAt: parseDate(at(r, "gelesenam")), archivedAt: parseDate(at(r, "exploream") || at(r, "archiviertam")),
         coverState: norm(at(r, "cover")),
         coverFile: at(r, "coverdatei"), photoFile: at(r, "originalfotodatei"),
       };
@@ -2393,7 +2403,7 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
     const n = take.length;
     $("#csvInfo").textContent = `${csv.rows.length} ${csv.rows.length === 1 ? "Buch" : "Bücher"} gefunden${csv.files ? " (ZIP)" : ""}.`;
     const show = csv.rows.slice(0, 6);
-    const CATN = { pool: "Pool", read: "Gelesen", arch: "Archiv" };
+    const CATN = { pool: "Pool", read: "Gelesen", arch: "Explore" };
     $("#csvPrev").innerHTML = show.map(r => `<div class="csvrow${skip && r.dup ? " dup" : ""}"><b>${esc(r.title)}</b>${starsHtml(r.rating, true)}<span class="a">${esc(r.author || "–")}${csv.hasCat && r.cat ? " · " + CATN[r.cat] : ""}${r.tags.length ? " · " + esc(r.tags.join(", ")) : ""}${r.coverPath ? " · 🖼" : ""}${r.dup ? " · schon vorhanden" : ""}</span></div>`).join("")
       + (csv.rows.length > show.length ? `<div class="csvmore">… und ${csv.rows.length - show.length} weitere</div>` : "");
     $("#csvTarget").querySelector('[data-t="file"]').hidden = !csv.hasCat;
@@ -2402,7 +2412,7 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
     const imgs = take.filter(r => r.coverPath).length + take.filter(r => r.photoPath).length;
     const newTags = [...new Set(take.flatMap(r => r.tags))].filter(t => !tags.some(x => x.name.toLowerCase() === t.toLowerCase()));
     $("#csvExtra").textContent = [
-      `Ergebnis: ${cats.pool} Pool · ${cats.read} Gelesen · ${cats.arch} Archiv.`,
+      `Ergebnis: ${cats.pool} Pool · ${cats.read} Gelesen · ${cats.arch} Explore.`,
       imgs ? `${imgs} ${imgs === 1 ? "Bild wird" : "Bilder werden"} mit übernommen.` : "",
       newTags.length ? `Neue Tags: ${newTags.join(", ")}.` : "",
     ].filter(Boolean).join(" ");
@@ -2516,7 +2526,7 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
   const MOVE_META = {
     pool: { label: "Pool", icon: "undo", aria: "Zurück in den Pool", verb: "Verschiebe", done: "wieder im Pool" },
     read: { label: "Gelesen", icon: "auto_stories", aria: "Als gelesen markieren", verb: "Markiere", done: "als gelesen markiert" },
-    arch: { label: "Explore", icon: "archive", aria: "Archivieren", verb: "Archiviere", done: "archiviert" },
+    arch: { label: "Explore", icon: "archive", aria: "In Explore legen", verb: "Verschiebe", done: "in Explore verschoben" },
   };
   let selMode = false, lpFired = false;
   const selected = new Set();
@@ -2898,7 +2908,8 @@ Beispiel: {"isFrontCover": true, "candidates": [{"title": "Die Verwandlung", "au
       try {
         if (f.size > 20 * 1024 * 1024) throw new Error("zu groß");
         const a = await assets.upload(f);
-        const ref = await db.collection("books").add({assetId: a.id, url: a.url, title: niceTitle(f.name), titleAuto: true, addedAt: Date.now()});
+        const ref = await db.collection("books").add(Object.assign({assetId: a.id, url: a.url, title: niceTitle(f.name), titleAuto: true, addedAt: Date.now()},
+          libTab === "read" ? {read: true, readAt: Date.now()} : libTab === "arch" ? {archived: true, archivedAt: Date.now()} : {}));
         done++;
         if (sample){
           prog.textContent = `Prüfe Bild ${done} von ${imgs.length} …`;
@@ -3236,7 +3247,8 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
         }
       }
       t = (t || "").trim() || (isbn ? "ISBN " + isbn : hostOf(url));
-      const nb = { title: t, titleAuto: false, author: author || "", isbn: isbn || "", links, addedAt: Date.now(), checked: true, read: false, archived: true, archivedAt: Date.now() };
+      const nb = Object.assign({ title: t, titleAuto: false, author: author || "", isbn: isbn || "", links, addedAt: Date.now(), checked: true },
+        libTab === "read" ? { read: true, readAt: Date.now() } : libTab === "arch" ? { archived: true, archivedAt: Date.now() } : { read: false, archived: false });
       msg.textContent = coverUrls.length ? "Cover wird geladen …" : "Lege das Buch an …";
       for (const cu of [...new Set(coverUrls)]){
         const bl = await fetchBlob(cu);
@@ -3246,9 +3258,8 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
       ["maTitle","maAuthor","maIsbn","maUrl"].forEach(id => $("#" + id).value = "");
       msg.textContent = "";
       closeAdd();
-      libTab = "arch"; try { localStorage.setItem("tbr-tab", libTab); } catch(_){}
       renderLib();
-      toast(`„${t}“ in Explore angelegt${nb.assetId ? " – mit Cover" : " – kein Cover gefunden"}${via ? " (" + via + ")" : ""}.`);
+      toast(`„${t}“ ${libTab === "read" ? "in Gelesen" : libTab === "arch" ? "in Explore" : "im Pool"} angelegt${nb.assetId ? " – mit Cover" : " – kein Cover gefunden"}${via ? " (" + via + ")" : ""}.`);
     } catch(err){
       msg.textContent = "";
       toast("Anlegen hat nicht geklappt" + (err && (err.code || err.message) ? " (" + (err.code || err.message) + ")" : "") + ".");
@@ -3292,6 +3303,22 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
     try { localStorage.setItem("tbr-theme", themeMode); } catch(_){}
     applyTheme(themeMode); closeSettingsMenu();
   }));
+  // Cover in Listenansicht ein-/ausblenden (Default: an)
+  let listCov = "1";
+  try { listCov = localStorage.getItem("tbr-listcov") || "1"; } catch(_){}
+  const applyListCov = () => {
+    const btn = $("#listCovBtn"); if (!btn) return;
+    btn.classList.toggle("on", listCov === "1");
+    btn.setAttribute("aria-pressed", listCov === "1" ? "true" : "false");
+  };
+  applyListCov();
+  const listCovBtn = $("#listCovBtn");
+  if (listCovBtn) listCovBtn.addEventListener("click", () => {
+    listCov = listCov === "1" ? "0" : "1";
+    try { localStorage.setItem("tbr-listcov", listCov); } catch(_){}
+    applyListCov();
+    renderLib();
+  });
 
   $("#logoutBtn").addEventListener("click", async () => {
     closeSettingsMenu();
@@ -3374,7 +3401,7 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
   }
   // ---------- CSV export (all content, by category, optional images) ----------
   const exp = { split: "one" };
-  const CAT = { pool: "Pool", read: "Gelesen", arch: "Archiv" };
+  const CAT = { pool: "Pool", read: "Gelesen", arch: "Explore" };
   const catOf = b => isRead(b) ? "read" : isArch(b) ? "arch" : "pool";
   const numDE = n => String(n).replace(".", ",");
   const csvCell = v => { v = v == null ? "" : String(v); return /[";\r\n]|^\s|\s$/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
@@ -3382,7 +3409,7 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
   const slug = t => norm(t).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "buch";
   const EXT = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/svg+xml": "svg", "image/avif": "avif", "image/heic": "heic" };
-  const HEAD = ["Titel","Autor","Flow","Stil","Setting","Story","Herz","Summe","Kategorie","Tags","ISBN","Hinzugefügt","Gelesen am","Archiviert am","Cover","Cover-Datei","Originalfoto-Datei","ID"];
+  const HEAD = ["Titel","Autor","Flow","Stil","Setting","Story","Herz","Summe","Kategorie","Tags","ISBN","Hinzugefügt","Gelesen am","Explore am","Cover","Cover-Datei","Originalfoto-Datei","ID"];
   function rowOf(b, files){
     const r = b.rating || {}, rated = hasRating(b);
     return [
