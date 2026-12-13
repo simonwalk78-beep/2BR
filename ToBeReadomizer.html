@@ -489,6 +489,18 @@
   .csvmore{padding:10px 14px;font-size:13px;color:var(--on-surface-variant);text-align:center;border-top:1px solid var(--outline-variant)}
   .csvcap{display:block;font-size:14px;font-weight:600;color:var(--primary);margin:16px 4px 8px}
   .csvopt{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.35;color:var(--on-surface);margin-top:4px;cursor:pointer}
+  .duplist{max-height:min(60vh,480px);overflow:auto;padding:2px 4px}
+  .dupgrp{border:1px solid var(--outline-variant);border-radius:12px;padding:4px;margin:6px 0}
+  .duprow{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;color:var(--on-surface);font-family:inherit;font-size:14px;padding:6px 4px;border-radius:8px;cursor:pointer;text-align:left}
+  .duprow:active{background:var(--surface-container-highest)}
+  .duprow .lcov{width:24px;height:36px;border-radius:3px 5px 5px 3px;overflow:hidden;flex:none}
+  .duprow .lcov img{width:100%;height:100%;aspect-ratio:2/3;object-fit:cover;display:block}
+  .duprow .dtx{display:flex;flex-direction:column;min-width:0;flex:1}
+  .duprow .dt{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .duprow .da{font-size:12.5px;color:var(--on-surface-variant);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .duprow .dbadge{flex:none;font-size:11px;color:var(--on-surface-variant);border:1px solid var(--outline-variant);border-radius:999px;padding:2px 8px}
+  .dupapair{padding:8px 6px;font-size:14px}
+  .dupapair .dun{color:var(--on-surface-variant);font-size:12px}
   .csvopt input{width:20px;height:20px;accent-color:var(--primary);flex:none;margin:0}
   #csvDupN{color:var(--on-surface-variant)}
 
@@ -635,6 +647,7 @@
         <div class="sortmenu" id="settingsMenu" hidden role="menu" aria-label="Einstellungen">
           <span class="smcap">Daten</span>
           <label class="smopt" id="csvLabel" hidden><span class="msr" aria-hidden="true">upload_file</span>CSV / ZIP importieren<input type="file" id="csvFile" accept=".csv,.zip,text/csv,text/plain,application/zip,application/x-zip-compressed"></label>
+          <button id="dupCheckBtn" hidden role="menuitem"><span class="msr" aria-hidden="true">content_copy</span>Duplikate prüfen</button>
           <button id="csvExportBtn" hidden role="menuitem"><span class="msr" aria-hidden="true">table_view</span>Als CSV exportieren</button>
           <button id="exportDesk" hidden role="menuitem"><span class="msr" aria-hidden="true">download</span>Für Desktop-App exportieren</button>
           <div id="shareArea" hidden>
@@ -876,12 +889,23 @@
     <button class="pill prominent" id="expGo" style="width:100%;height:56px;border-radius:16px;font-size:16px;margin-top:14px">Exportieren</button>
   </div>
 </div>
+<div class="marker" id="dupSheet">
+  <div class="mk-box" role="dialog" aria-modal="true" aria-labelledby="dupHead">
+    <div class="grabber"></div>
+    <div class="mk-head">
+      <button class="x" id="dupClose" aria-label="Schließen">✕</button>
+      <b id="dupHead">Duplikate prüfen</b><span></span>
+    </div>
+    <p class="mk-step-note" id="dupInfo">Prüft die ganze Bibliothek auf identische Bücher und auf ähnlich geschriebene Titel oder Autoren. Tippe ein Buch an, um es zu öffnen.</p>
+    <div class="duplist" id="dupList"></div>
+  </div>
+</div>
 <div class="toast glass" id="toast"></div>
 
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.56.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.57.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -3336,6 +3360,7 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
     if (!$("#sortbar").hidden) closeSortMenu();
     else if (!$("#settingsMenu").hidden) closeSettingsMenu();
     else if ($("#addSheet").classList.contains("open")) closeAdd();
+    else if ($("#dupSheet").classList.contains("open")) $("#dupClose").click();
   });
   // when the header is stuck and the list changes, jump back to the start of the list
   function keepTop(){ const top = $("#lib").getBoundingClientRect().top; if (top < 0) window.scrollBy(0, top); }
@@ -3447,6 +3472,69 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
   function openExport(){ if (!downloads) return; closeAdd(); renderExp(); $("#expSheet").classList.add("open"); }
   const closeExp = () => $("#expSheet").classList.remove("open");
   $("#csvExportBtn").addEventListener("click", openExport);
+
+  // ---------- Duplikate & ähnliche Titel/Autoren prüfen ----------
+  const lev = (a, b) => {
+    if (a === b) return 0;
+    const m = a.length, n = b.length;
+    if (!m || !n) return m + n;
+    let prev = Array.from({length: n + 1}, (_, j) => j);
+    for (let i = 1; i <= m; i++){
+      const cur = [i];
+      for (let j = 1; j <= n; j++)
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+    return prev[n];
+  };
+  const dupNorm = v => norm(v).replace(/[^a-z0-9]+/g, " ").trim();
+  const dupSim = (a, b) => {
+    if (!a || !b || a === b) return false;
+    const d = lev(a, b);
+    return d <= (Math.max(a.length, b.length) <= 8 ? 1 : 2);   // kurze Wörter: 1 Tippfehler, längere: bis 2
+  };
+  const dupCluster = (keyFn, simFn) => {
+    const items = books.map(b => ({b, k: keyFn(b)})).filter(it => it.k);
+    const parent = items.map((_, i) => i);
+    const find = i => parent[i] === i ? i : (parent[i] = find(parent[i]));
+    for (let i = 0; i < items.length; i++)
+      for (let j = i + 1; j < items.length; j++)
+        if (simFn(items[i].k, items[j].k)) parent[find(i)] = find(j);
+    const map = new Map();
+    items.forEach((it, i) => { const r = find(i); if (!map.has(r)) map.set(r, []); map.get(r).push(it.b); });
+    return [...map.values()].filter(g => g.length > 1);
+  };
+  const dupListName = b => b.read ? "Gelesen" : b.archived ? "Explore" : "Pool";
+  const dupBookRow = b => `<button class="duprow" data-id="${esc(b.id)}"><span class="lcov"><img src="${esc(dispCover(b))}" alt="" loading="lazy"></span><span class="dtx"><span class="dt">${esc(b.title || "Ohne Titel")}</span><span class="da">${esc(b.author || "")}</span></span><span class="dbadge">${dupListName(b)}</span></button>`;
+  function renderDups(){
+    const exact = dupCluster(b => dupNorm((b.title || "") + "|" + (b.author || "")), (a, b) => a === b);
+    const simT = dupCluster(b => dupNorm(b.title), (a, b) => a === b || dupSim(a, b));
+    const known = new Set(exact.map(g => g.map(x => x.id).sort().join(",")));
+    const simT2 = simT.filter(g => !known.has(g.map(x => x.id).sort().join(",")));
+    const authors = [...new Set(books.map(b => (b.author || "").trim()).filter(Boolean))];
+    const simA = [];
+    for (let i = 0; i < authors.length; i++)
+      for (let j = i + 1; j < authors.length; j++)
+        if (dupSim(dupNorm(authors[i]), dupNorm(authors[j]))) simA.push([authors[i], authors[j]]);
+    const aCount = a => books.filter(b => (b.author || "").trim() === a).length;
+    const sec = (t, n, html) => n ? `<span class="cap" style="display:block;padding:12px 4px 2px">${t} (${n})</span>` + html : "";
+    let out = "";
+    out += sec("Gleiche Titel & Autor", exact.length, exact.map(g => `<div class="dupgrp">${g.map(dupBookRow).join("")}</div>`).join(""));
+    out += sec("Ähnliche Titel", simT2.length, simT2.map(g => `<div class="dupgrp">${g.map(dupBookRow).join("")}</div>`).join(""));
+    out += sec("Ähnliche Autoren", simA.length, simA.map(([x, y]) => `<div class="dupgrp"><div class="dupapair">${esc(x)} <span class="dun">(${aCount(x)})</span> ↔ ${esc(y)} <span class="dun">(${aCount(y)})</span></div></div>`).join(""));
+    if (!out) out = `<p class="note" style="margin:16px 4px">Keine Duplikate gefunden – Titel und Autoren sind alle eindeutig genug.</p>`;
+    $("#dupList").innerHTML = out;
+  }
+  const openDupCheck = () => { closeSettingsMenu(); renderDups(); $("#dupSheet").classList.add("open"); };
+  const closeDup = () => $("#dupSheet").classList.remove("open");
+  $("#dupCheckBtn").addEventListener("click", openDupCheck);
+  $("#dupClose").addEventListener("click", closeDup);
+  $("#dupSheet").addEventListener("click", e => { if (e.target.id === "dupSheet") closeDup(); });
+  $("#dupList").addEventListener("click", e => {
+    const row = e.target.closest("[data-id]"); if (!row) return;
+    const b = books.find(x => x.id === row.dataset.id); if (!b) return;
+    closeDup(); openEditor(b);
+  });
   $("#expClose").addEventListener("click", closeExp);
   $("#expSheet").addEventListener("click", e => { if (e.target.id === "expSheet") closeExp(); });
   $("#expSplit").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (b){ exp.split = b.dataset.v; renderExp(); } });
@@ -3548,6 +3636,7 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
     $("#addBtn").hidden = !canWrite;
     $("#manualAdd").hidden = !canWrite;
     $("#csvLabel").hidden = !canWrite;
+    $("#dupCheckBtn").hidden = !canWrite;
     if (canWrite) claude.use("downloads").then(d => { downloads = d; $("#exportDesk").hidden = !d; $("#csvExportBtn").hidden = !d; }).catch(() => {});
     $("#logoutBtn").hidden = !!shareTok;   // angemeldet, wenn die Bibliothek geladen ist (bei geteiltem Link ohne Anmeldung aus)
     $("#libnote").textContent = "";
