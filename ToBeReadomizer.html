@@ -678,6 +678,7 @@
           <button class="themeOpt" data-theme="light" role="menuitemradio">Hell</button>
           <button class="themeOpt" data-theme="dark" role="menuitemradio">Dunkel</button>
           <div class="smsep"></div>
+          <button id="helpBtn" role="menuitem"><span class="msr" aria-hidden="true">menu_book</span>Anleitung</button>
           <button id="logoutBtn" hidden role="menuitem"><span class="msr" aria-hidden="true">logout</span>Abmelden</button>
           <div class="smsep"></div>
           <span class="smcap" id="appVersion" style="padding:4px 12px 2px;display:block">Version</span>
@@ -912,7 +913,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.60.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.61.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -3356,6 +3357,7 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
     if ($("#book")) renderStage(false);   // Würfel-Stage mit umschalten, falls gerade ein Buch gezeigt wird
   });
 
+  $("#helpBtn").addEventListener("click", () => { closeSettingsMenu(); location.href = "anleitung.html"; });
   $("#logoutBtn").addEventListener("click", async () => {
     closeSettingsMenu();
     try { const a = await claude.use("auth"); if (a && a.signOut) await a.signOut(); } catch(_){}

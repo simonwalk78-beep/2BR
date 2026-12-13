@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anleitung – ToBeReadomizer</title>
+<script>try{var t=localStorage.getItem("tbr-theme")||"dark";if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch(_){}</script>
+<style>
+  :root{
+    --surface:#141316; --surface-2:#1e1d22; --surface-3:#2a2830;
+    --on-surface:#e6e1e5; --on-surface-var:#c0bcc6; --outline:#46454f; --outline-var:#2f2e37;
+    --primary:#a8c8ff; --on-primary:#0a3050; --secondary-container:#3f4759; --on-sec:#dde1ff;
+    --chip:#26252b;
+  }
+  :root[data-theme="light"]{
+    --surface:#fcf8f8; --surface-2:#f3eef3; --surface-3:#e9e3ee;
+    --on-surface:#1c1b1f; --on-surface-var:#5b5862; --outline:#87868f; --outline-var:#d5d2da;
+    --primary:#415f91; --on-primary:#ffffff; --secondary-container:#dbe2ff; --on-sec:#101b33;
+    --chip:#ece7ee;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--surface);color:var(--on-surface);font:16px/1.65 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  .wrap{max-width:820px;margin:0 auto;padding:24px 18px 80px}
+  header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+  h1{font-size:26px;margin:8px 0 2px;letter-spacing:.2px}
+  .eyebrow{color:var(--on-surface-var);font-size:12px;letter-spacing:2px;text-transform:uppercase;margin:0}
+  a.back{display:inline-flex;align-items:center;gap:6px;color:var(--primary);text-decoration:none;font-weight:600;font-size:14px;border:1px solid var(--outline-var);border-radius:999px;padding:8px 16px}
+  a.back:active{background:var(--surface-3)}
+  nav.toc{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 8px}
+  nav.toc a{color:var(--on-surface);text-decoration:none;background:var(--chip);border-radius:999px;padding:7px 14px;font-size:13.5px;border:1px solid var(--outline-var)}
+  nav.toc a:active{background:var(--surface-3)}
+  section{margin-top:30px;scroll-margin-top:16px}
+  h2{font-size:19px;margin:0 0 10px;padding-bottom:8px;border-bottom:1px solid var(--outline-var)}
+  h2 .no{color:var(--on-surface-var);font-weight:600;margin-right:8px}
+  .card{background:var(--surface-2);border:1px solid var(--outline-var);border-radius:16px;padding:14px 16px;margin:12px 0}
+  .card b{font-weight:650}
+  ul{margin:8px 0;padding-left:22px}
+  li{margin:5px 0}
+  li::marker{color:var(--on-surface-var)}
+  .kbd{background:var(--surface-3);border:1px solid var(--outline-var);border-radius:6px;padding:1px 7px;font-size:13px;font-family:ui-monospace,Menlo,Consolas,monospace;white-space:nowrap}
+  .note{color:var(--on-surface-var);font-size:14px}
+  .tip{border-left:3px solid var(--primary);padding:2px 0 2px 12px;margin:10px 0;color:var(--on-surface-var);font-size:14.5px}
+  table{width:100%;border-collapse:collapse;font-size:14.5px;margin:10px 0}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--outline-var);vertical-align:top}
+  th{color:var(--on-surface-var);font-weight:600;font-size:13px}
+  footer{margin-top:44px;color:var(--on-surface-var);font-size:13px;text-align:center}
+  @media (max-width:600px){ h1{font-size:22px} .wrap{padding:16px 14px 60px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div>
+      <p class="eyebrow">ToBeReadomizer</p>
+      <h1>Anleitung zu allen Funktionen</h1>
+    </div>
+    <a class="back" href="ToBeReadomizer.html">← Zurück zur App</a>
+  </header>
+
+  <nav class="toc">
+    <a href="#listen">Die drei Listen</a>
+    <a href="#hinzufuegen">Buch hinzufügen</a>
+    <a href="#wuerfeln">Würfeln &amp; entscheiden</a>
+    <a href="#dialog">Buch-Dialog</a>
+    <a href="#bewerten">Bewerten</a>
+    <a href="#ansicht">Ansicht &amp; Organisation</a>
+    <a href="#duplikate">Duplikate prüfen</a>
+    <a href="#daten">Daten: CSV &amp; Export</a>
+    <a href="#links">Geteilte Links</a>
+    <a href="#darstellung">Einstellungen &amp; Darstellung</a>
+    <a href="#rollen">Rollen</a>
+    <a href="#tipps">Tipps</a>
+  </nav>
+
+  <section id="listen">
+    <h2><span class="no">1</span>Die drei Listen</h2>
+    <div class="card">
+      <ul>
+        <li><b>Pool</b> – alle Bücher, aus denen der Würfel wählt. Hier landen neue Cover.</li>
+        <li><b>Gelesen</b> – fertige Bücher mit Bewertung (Flow, Stil, Setting, Story, Herz).</li>
+        <li><b>Explore</b> – Ablage für Bücher, die (noch) nicht gewürfelt werden sollen. Sie bleiben vollständig sichtbar und werden nie ausgegraut.</li>
+      </ul>
+      <p class="note">Die Tabs oben in der Kopfzeile zeigen die Bücherzahl jeweils an. Neue Bücher kommen immer in die <b>gerade aktive</b> Liste – egal ob per Foto oder manuell angelegt.</p>
+    </div>
+  </section>
+
+  <section id="hinzufuegen">
+    <h2><span class="no">2</span>Buch hinzufügen</h2>
+    <div class="card">
+      <p><b>Über das +-Icon</b> in der Kopfzeile öffnet sich das Hinzufügen-Feld:</p>
+      <ul>
+        <li><b>Cover-Foto hochladen</b> – Button „Buchcover hinzufügen", oder Bilder einfach <b>hineinziehen</b> (Drag &amp; Drop), oder aus der <b>Zwischenablage einfügen</b> (Kopieren → in das Einfüge-Feld tippen). Mehrere Bilder auf einmal sind möglich.</li>
+        <li><b>KI-Prüfung</b> – die KI (Gemini) prüft jedes Bild: Ist es ein richtiges Cover? Titel und Autor werden erkannt und automatisch eingetragen. Bilder ohne Cover werden markiert – sie bleiben im Pool und können später nachgebessert werden. Bei „Ungeprüfte Bilder prüfen" werden Reste nachträglich analysiert.</li>
+        <li><b>Manuell anlegen</b> – Titel, Autor, ISBN oder einen Link (z. B. Verlagsseite) eintragen. Die App sucht Daten und Cover automatisch (Google Books, Open Library, Hintergrund-Websuche). Gibt es mehrere Cover-Kandidaten, wird das beste verwendet.</li>
+      </ul>
+      <p class="tip">Tipp: Das Foto sollte das Cover gerade und vollständig zeigen – dann sitzt Titel/Autor-Erkennung am besten.</p>
+    </div>
+  </section>
+
+  <section id="wuerfeln">
+    <h2><span class="no">3</span>Würfeln &amp; entscheiden</h2>
+    <div class="card">
+      <p>Das große Buch oben ist der Würfel: antippen (oder <span class="kbd">Leertaste</span>) zieht ein zufälliges Buch aus dem Pool.</p>
+      <p>Danach fragt die Karte „Was soll mit diesem Buch passieren?":</p>
+      <ul>
+        <li><b>Behalten</b> – bleibt im Pool.</li>
+        <li><b>Gelesen</b> – bewerten und in die Gelesen-Liste legen.</li>
+        <li><b>In Explore legen</b> – raus aus dem Würfel, jederzeit zurückholbar (im Buch-Dialog: „Zurück in den Pool").</li>
+        <li><b>Löschen</b> – endgültig raus.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="dialog">
+    <h2><span class="no">4</span>Buch-Dialog (Buch-Einstellungen)</h2>
+    <div class="card">
+      <p>Ein Buch <b>antippen</b> öffnet es groß – dahinter liegt der Buch-Dialog (bei Explore-Büchern direkt). Dort:</p>
+      <ul>
+        <li><b>Titel &amp; Autor</b> korrigieren, ISBN und Weblinks ergänzen.</li>
+        <li><b>Cover</b> austauschen: neues Foto wählen oder das Original im Bild „markieren" (Rahmen ums Cover ziehen), dann übernehmen – es wird automatisch zugeschnitten.</li>
+        <li><b>Cover entfernen</b> – das Originalfoto bleibt erhalten und kann erneut markiert werden.</li>
+        <li><b>In Explore legen</b> / <b>Zurück in den Pool</b> – Listenwechsel.</li>
+        <li><b>Löschen</b> – mit Rückfrage. Danach schließt der Dialog, weil das Buch weg ist.</li>
+      </ul>
+      <p class="note">Der Dialog schließt sich <b>nicht von selbst</b> – nach „Gespeichert" oder Listenwechsel bleibt er offen, nur die Bestätigung erscheint. Schließen nur über das <span class="kbd">✕</span> oder einen Klick daneben.</p>
+    </div>
+  </section>
+
+  <section id="bewerten">
+    <h2><span class="no">5</span>Bewerten</h2>
+    <div class="card">
+      <table>
+        <tr><th>Kategorie</th><th>Frage</th><th>Skala</th></tr>
+        <tr><td>Flow</td><td>Lesefluss / Sog</td><td>0 · 0,5 · 1</td></tr>
+        <tr><td>Stil</td><td>Sprache &amp; Erzählweise</td><td>0 · 0,5 · 1</td></tr>
+        <tr><td>Setting</td><td>Welt &amp; Atmosphäre</td><td>0 · 0,5 · 1</td></tr>
+        <tr><td>Story</td><td>Handlung</td><td>0 · 0,5 · 1</td></tr>
+        <tr><td>Herz</td><td>Gefühl / Wirkung</td><td>0 · 0,5 · 1</td></tr>
+      </table>
+      <p>Die Summe (0–5) erscheint als einzelner Stern mit Wert in der Listenansicht; in Galerie und auf der Würfel-Bühne zeigt jedes Buch seine fünf Einzelsterne. In der nach Autoren gruppierten Liste steht zusätzlich der Ø pro Autor.</p>
+    </div>
+  </section>
+
+  <section id="ansicht">
+    <h2><span class="no">6</span>Ansicht &amp; Organisation</h2>
+    <div class="card">
+      <ul>
+        <li><b>Galerie ↔ Liste</b> – der Ansicht-Button (≡) schaltet zwischen den 3D-Buchkacheln und der Zeilen-Liste um.</li>
+        <li><b>Cover-Umschalter</b> – der Bild-Button in der Kopfzeile schaltet für Galerie <i>und</i> Liste zwischen hochgeladenen Covers und Leinen-Platzhaltern um (Standard: echte Covers).</li>
+        <li><b>Suchen</b> (🔍) – filtert nach Titel, Autor, Tags.</li>
+        <li><b>Sortieren</b> (⇅) – z. B. Titel, Autor, Bewertung, Datum; Richtung umschaltbar.</li>
+        <li><b>Tags</b> – im Buch-Dialog zuweisen, im Filterbereich ein-/ausblenden; über „Nur gefilterten Pool" würfelt der Würfel nur innerhalb eines Tags.</li>
+        <li><b>Nach Autor gruppieren</b> – Listenansicht mit Überschriften, Ø-Bewertung und Bücherzahl.</li>
+        <li><b>Auswählen</b> (☑) – mehrere Bücher markieren und gemeinsam verschieben, löschen oder mit Tags versehen.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="duplikate">
+    <h2><span class="no">7</span>Duplikate prüfen</h2>
+    <div class="card">
+      <p>Im ⚙-Menü unter „Daten". Die Prüfung durchsucht <b>alle drei Listen gleichzeitig</b> und findet:</p>
+      <ul>
+        <li><b>Gleiche Titel &amp; Autor</b> – identische Bücher (Groß-/Kleinschreibung und Umlaute egal).</li>
+        <li><b>Ähnliche Titel</b> – Tippfehler („Der Prozes") oder Titel mit Untertitel („Fadenkreuze" ↔ „Schwarze Fadenkreuze").</li>
+        <li><b>Ähnliche Autoren</b> – Schreibweisen-Dubletten („Strugatzki" ↔ „Strugazki", „Ursula Le Guin" ↔ „Ursula K. Le Guin"). Initialen und Vornamen allein lösen keine Treffer aus.</li>
+      </ul>
+      <ul>
+        <li><b>Buch antippen</b> → öffnet das Buch zum Bearbeiten oder Löschen.</li>
+        <li><b>✕</b> → verwirft den Treffer <b>dauerhaft</b>; unten lässt sich alles wieder einblenden.</li>
+        <li><b>Schreibweise antippen</b> → übernimmt diese Schreibweise bei <b>allen</b> Büchern der Autoren-Gruppe (mit Sicherheitsfrage).</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="daten">
+    <h2><span class="no">8</span>Daten: CSV &amp; Export</h2>
+    <div class="card">
+      <ul>
+        <li><b>CSV / ZIP importieren</b> – nimmt CSV- oder ZIP-Dateien (mit Bildern) an. Vorlage ist der eigene Export. Vorhandene Bücher mit gleichem Titel &amp; Autor können übersprungen werden; Zielliste frei wählbar oder wie in der Datei. Alte Exporte mit der Spalte „Archiviert am" werden genauso gelesen wie neue mit „Explore am".</li>
+        <li><b>Als CSV exportieren</b> – eine Datei mit allen Büchern oder drei Dateien (Pool / Gelesen / Explore), optional mit allen Covern und Originalfotos im Ordner „bilder".</li>
+        <li><b>Für Desktop-App exportieren</b> – ZIP mit Buchdaten und Bildern.</li>
+        <li>Exportierte CSVs öffnen direkt in Excel (Semikolon-getrennt, Umlaute sicher).</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="links">
+    <h2><span class="no">9</span>Geteilte Links („Gelesen")</h2>
+    <div class="card">
+      <p>Im ⚙-Menü: Erstelle einen Leselink mit Ablaufzeit (1 Tag, 1 Woche, 1 Monat, 3 Monate, 1 Jahr). Wer den Link hat, sieht die <b>Gelesen</b>-Liste nur lesend (siehe „Rollen"). Links lassen sich jederzeit löschen; abgelaufene verfallen automatisch.</p>
+    </div>
+  </section>
+
+  <section id="darstellung">
+    <h2><span class="no">10</span>Einstellungen &amp; Darstellung</h2>
+    <div class="card">
+      <ul>
+        <li><b>Darstellung</b> – „Wie System", „Hell", „Dunkel". Standard ist Dunkel; die Auswahl wird gespeichert.</li>
+        <li><b>Version</b> – oben rechts in der Kopfzeile (und im ⚙-Menü). Nach Updates: Seite mit <span class="kbd">Strg</span>+<span class="kbd">Umschalt</span>+<span class="kbd">R</span> neu laden.</li>
+        <li><b>Abmelden</b> – am Ende des ⚙-Menüs.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="rollen">
+    <h2><span class="no">11</span>Rollen: Editor &amp; Leser</h2>
+    <div class="card">
+      <ul>
+        <li><b>Editor</b> (angemeldet) – darf alles: hinzufügen, bearbeiten, löschen, Duplikate pflegen, Export/Import.</li>
+        <li><b>Leser</b> (über geteilten Link) – sieht die Gelesen-Liste mit Bewertungen, kann aber nichts ändern. Diese Ansicht zeigt keine KI-Aktionen und keine Verwaltungswerkzeuge.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="tipps">
+    <h2><span class="no">12</span>Tipps</h2>
+    <div class="card">
+      <ul>
+        <li><b>Seite aktualisieren:</b> GitHub Pages hält Seiten bis zu ~10 Minuten vor – nach einem Update mit <span class="kbd">Strg</span>+<span class="kbd">Umschalt</span>+<span class="kbd">R</span> neu laden und oben rechts die Versionsnummer prüfen.</li>
+        <li><b>Speicher:</b> Cover werden kompakt gespeichert; sehr große Originale können den Firebase-Speicher füllen – der Export als ZIP ist die Sicherungskopie.</li>
+        <li><b>KI-Kontingent:</b> Die Bilderkennung nutzt das kostenlose Gemini-Tageskontingent; ist es aufgebraucht, pausiert die Erkennung bis zum nächsten Tag.</li>
+        <li><b>Tastatur:</b> <span class="kbd">Leertaste</span> würfelt das nächste Buch (wenn kein Dialog offen ist), <span class="kbd">Esc</span> schließt Menüs.</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer>ToBeReadomizer – Anleitung · die Seite folgt automatisch Hell/Dunkel aus den App-Einstellungen</footer>
+</div>
+</body>
+</html>
