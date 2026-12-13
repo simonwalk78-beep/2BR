@@ -905,7 +905,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.57.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.58.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -3474,24 +3474,37 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
   $("#csvExportBtn").addEventListener("click", openExport);
 
   // ---------- Duplikate & ähnliche Titel/Autoren prüfen ----------
-  const lev = (a, b) => {
-    if (a === b) return 0;
+  const lev = (a, b) => {   // Damerau-Levenshtein: auch vertauschte Buchstaben (tz ↔ zt) zählen als 1 Änderung
     const m = a.length, n = b.length;
-    if (!m || !n) return m + n;
-    let prev = Array.from({length: n + 1}, (_, j) => j);
-    for (let i = 1; i <= m; i++){
-      const cur = [i];
-      for (let j = 1; j <= n; j++)
-        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-      prev = cur;
-    }
-    return prev[n];
+    const d = Array.from({length: m + 1}, () => new Array(n + 1).fill(0));
+    for (let i = 0; i <= m; i++) d[i][0] = i;
+    for (let j = 0; j <= n; j++) d[0][j] = j;
+    for (let i = 1; i <= m; i++)
+      for (let j = 1; j <= n; j++){
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
+          d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+      }
+    return d[m][n];
   };
   const dupNorm = v => norm(v).replace(/[^a-z0-9]+/g, " ").trim();
   const dupSim = (a, b) => {
     if (!a || !b || a === b) return false;
     const d = lev(a, b);
     return d <= (Math.max(a.length, b.length) <= 8 ? 1 : 2);   // kurze Wörter: 1 Tippfehler, längere: bis 2
+  };
+  const dupSimTitle = (a, b) => {
+    if (dupSim(a, b)) return true;
+    const [s, l] = a.length <= b.length ? [a, b] : [b, a];
+    if (s.length < 6) return false;
+    try { return new RegExp("(^| )" + s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "( |$)").test(l); }   // „Ilium" ↔ „Ilium Olympos"
+    catch(_){ return false; }
+  };
+  const authorsSim = (x, y) => {   // Namen als einzelne Wörter vergleichen: erkennt Reihenfolge, Zusätze und Tippfehler im Nachnamen
+    if (dupSim(x, y)) return true;
+    const ta = [...dupNorm(x).split(" ")].filter(Boolean).sort(), tb = [...dupNorm(y).split(" ")].filter(Boolean).sort();
+    if (ta.join("|") === tb.join("|")) return true;   // gleiche Namen, andere Reihenfolge
+    return ta.some(t1 => tb.some(t2 => dupSim(t1, t2)));   // ein Name stimmt fast überein (z. B. Strugatzki / Strugazki)
   };
   const dupCluster = (keyFn, simFn) => {
     const items = books.map(b => ({b, k: keyFn(b)})).filter(it => it.k);
@@ -3508,14 +3521,14 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
   const dupBookRow = b => `<button class="duprow" data-id="${esc(b.id)}"><span class="lcov"><img src="${esc(dispCover(b))}" alt="" loading="lazy"></span><span class="dtx"><span class="dt">${esc(b.title || "Ohne Titel")}</span><span class="da">${esc(b.author || "")}</span></span><span class="dbadge">${dupListName(b)}</span></button>`;
   function renderDups(){
     const exact = dupCluster(b => dupNorm((b.title || "") + "|" + (b.author || "")), (a, b) => a === b);
-    const simT = dupCluster(b => dupNorm(b.title), (a, b) => a === b || dupSim(a, b));
+    const simT = dupCluster(b => dupNorm(b.title), (a, b) => a === b || dupSimTitle(a, b));
     const known = new Set(exact.map(g => g.map(x => x.id).sort().join(",")));
     const simT2 = simT.filter(g => !known.has(g.map(x => x.id).sort().join(",")));
     const authors = [...new Set(books.map(b => (b.author || "").trim()).filter(Boolean))];
     const simA = [];
     for (let i = 0; i < authors.length; i++)
       for (let j = i + 1; j < authors.length; j++)
-        if (dupSim(dupNorm(authors[i]), dupNorm(authors[j]))) simA.push([authors[i], authors[j]]);
+        if (authorsSim(authors[i], authors[j])) simA.push([authors[i], authors[j]]);
     const aCount = a => books.filter(b => (b.author || "").trim() === a).length;
     const sec = (t, n, html) => n ? `<span class="cap" style="display:block;padding:12px 4px 2px">${t} (${n})</span>` + html : "";
     let out = "";
