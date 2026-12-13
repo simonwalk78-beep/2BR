@@ -498,6 +498,23 @@
   .dupvar:active{background:var(--surface-container-highest)}
   .dupvar .dun{color:var(--on-surface-variant);font-size:12px;flex:none}
   .duphint{font-size:12px;color:var(--on-surface-variant);padding:6px 28px 4px 6px;margin:0}
+  #helpSheet .helpbody{position:relative;max-height:min(62vh,480px);overflow:auto;padding:2px 6px 8px}
+  #helpSheet section{margin:14px 0;scroll-margin-top:8px}
+  #helpSheet h2{font-size:15.5px;margin:0 0 6px;padding-bottom:6px;border-bottom:1px solid var(--outline-variant);color:var(--on-surface)}
+  #helpSheet h2 .no{color:var(--on-surface-variant);margin-right:6px}
+  #helpSheet .hcard{background:var(--surface-container);border:1px solid var(--outline-variant);border-radius:12px;padding:10px 12px;margin:8px 0}
+  #helpSheet ul{margin:6px 0;padding-left:20px}
+  #helpSheet li{margin:4px 0;font-size:14px}
+  #helpSheet li::marker{color:var(--on-surface-variant)}
+  #helpSheet .hnote{color:var(--on-surface-variant);font-size:13px}
+  #helpSheet .htip{border-left:3px solid var(--primary);padding:2px 0 2px 10px;margin:8px 0;color:var(--on-surface-variant);font-size:13.5px}
+  #helpSheet table{width:100%;border-collapse:collapse;font-size:13.5px;margin:8px 0}
+  #helpSheet th,#helpSheet td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--outline-variant);vertical-align:top}
+  #helpSheet th{color:var(--on-surface-variant);font-size:12.5px;font-weight:600}
+  #helpSheet .kbd{background:var(--surface-container-highest);border:1px solid var(--outline-variant);border-radius:6px;padding:0 6px;font-size:12px;font-family:ui-monospace,Menlo,Consolas,monospace;white-space:nowrap}
+  .helptoc{display:flex;flex-wrap:wrap;gap:6px;padding:8px 4px 4px}
+  .helptoc button{border:1px solid var(--outline-variant);background:transparent;color:var(--on-surface);font-family:inherit;font-size:12.5px;border-radius:999px;padding:5px 12px;cursor:pointer;touch-action:manipulation}
+  .helptoc button:active{background:var(--surface-container-highest)}
   .duprow{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;color:var(--on-surface);font-family:inherit;font-size:14px;padding:6px 4px;border-radius:8px;cursor:pointer;text-align:left}
   .duprow:active{background:var(--surface-container-highest)}
   .duprow .lcov{width:24px;height:36px;border-radius:3px 5px 5px 3px;overflow:hidden;flex:none}
@@ -908,12 +925,132 @@
     <div class="duplist" id="dupList"></div>
   </div>
 </div>
+<div class="marker" id="helpSheet">
+  <div class="mk-box" role="dialog" aria-modal="true" aria-labelledby="helpHead">
+    <div class="grabber"></div>
+    <div class="mk-head">
+      <button class="x" id="helpClose" aria-label="Schließen">✕</button>
+      <b id="helpHead">Anleitung</b><span></span>
+    </div>
+    <div class="helptoc" id="helpToc"></div>
+    <div class="helpbody" id="helpBody">
+      <section id="h-listen">
+        <h2><span class="no">1</span>Die drei Listen</h2>
+        <div class="hcard"><ul>
+          <li><b>Pool</b> – alle Bücher, aus denen der Würfel wählt. Hier landen neue Cover.</li>
+          <li><b>Gelesen</b> – fertige Bücher mit Bewertung (Flow, Stil, Setting, Story, Herz).</li>
+          <li><b>Explore</b> – Ablage für Bücher, die (noch) nicht gewürfelt werden sollen. Sie bleiben vollständig sichtbar und werden nie ausgegraut.</li>
+        </ul><p class="hnote">Die Tabs oben in der Kopfzeile zeigen die Bücherzahl an. Neue Bücher kommen immer in die <b>gerade aktive</b> Liste – egal ob per Foto oder manuell angelegt.</p></div>
+      </section>
+      <section id="h-hinzufuegen">
+        <h2><span class="no">2</span>Buch hinzufügen</h2>
+        <div class="hcard"><ul>
+          <li><b>Cover-Foto hochladen</b> – Button „Buchcover hinzufügen“, Bilder hineinziehen oder aus der Zwischenablage einfügen; mehrere auf einmal möglich.</li>
+          <li><b>KI-Prüfung</b> – die KI (Gemini) prüft jedes Bild: echtes Cover? Titel und Autor werden erkannt und eingetragen; Bilder ohne Cover werden markiert.</li>
+          <li><b>Manuell anlegen</b> – Titel, Autor, ISBN oder Link eintragen; Daten und Cover werden automatisch gesucht (Google Books, Open Library, Websuche).</li>
+        </ul><p class="htip">Tipp: Das Foto sollte das Cover gerade und vollständig zeigen – dann sitzt die Erkennung am besten.</p></div>
+      </section>
+      <section id="h-wuerfeln">
+        <h2><span class="no">3</span>Würfeln &amp; entscheiden</h2>
+        <div class="hcard"><p>Das große Buch oben ist der Würfel: antippen (oder <span class="kbd">Leertaste</span>) zieht ein zufälliges Buch aus dem Pool. Danach:</p><ul>
+          <li><b>Behalten</b> – bleibt im Pool.</li>
+          <li><b>Gelesen</b> – bewerten und in die Gelesen-Liste legen.</li>
+          <li><b>In Explore legen</b> – raus aus dem Würfel, im Buch-Dialog jederzeit zurückholbar („Zurück in den Pool“).</li>
+          <li><b>Löschen</b> – endgültig raus.</li>
+        </ul></div>
+      </section>
+      <section id="h-dialog">
+        <h2><span class="no">4</span>Buch-Dialog (Buch-Einstellungen)</h2>
+        <div class="hcard"><p>Ein Buch <b>antippen</b> öffnet es groß, dahinter liegt der Buch-Dialog. Dort:</p><ul>
+          <li><b>Titel &amp; Autor</b> korrigieren, ISBN und Weblinks ergänzen.</li>
+          <li><b>Cover</b> austauschen: neues Foto wählen oder das Original im Bild „markieren“ (Rahmen ziehen), dann übernehmen – es wird automatisch zugeschnitten.</li>
+          <li><b>Cover entfernen</b> – das Originalfoto bleibt erhalten und kann erneut markiert werden.</li>
+          <li><b>In Explore legen</b> / <b>Zurück in den Pool</b> – Listenwechsel.</li>
+          <li><b>Löschen</b> – mit Rückfrage; danach schließt der Dialog, weil das Buch weg ist.</li>
+        </ul><p class="hnote">Der Dialog schließt sich <b>nicht von selbst</b> – nach „Gespeichert“ bleibt er offen, nur die Bestätigung erscheint. Schließen über <span class="kbd">✕</span> oder Klick daneben.</p></div>
+      </section>
+      <section id="h-bewerten">
+        <h2><span class="no">5</span>Bewerten</h2>
+        <div class="hcard"><table>
+          <tr><th>Kategorie</th><th>Frage</th><th>Skala</th></tr>
+          <tr><td>Flow</td><td>Lesefluss / Sog</td><td>0 · 0,5 · 1</td></tr>
+          <tr><td>Stil</td><td>Sprache &amp; Erzählweise</td><td>0 · 0,5 · 1</td></tr>
+          <tr><td>Setting</td><td>Welt &amp; Atmosphäre</td><td>0 · 0,5 · 1</td></tr>
+          <tr><td>Story</td><td>Handlung</td><td>0 · 0,5 · 1</td></tr>
+          <tr><td>Herz</td><td>Gefühl / Wirkung</td><td>0 · 0,5 · 1</td></tr>
+        </table><p class="hnote">Die Summe (0–5) steht in der Liste als ein Stern mit Wert; Galerie und Würfel-Bühne zeigen die fünf Einzelsterne. In der Autoren-Gruppierung gibt es zusätzlich den Ø pro Autor.</p></div>
+      </section>
+      <section id="h-ansicht">
+        <h2><span class="no">6</span>Ansicht &amp; Organisation</h2>
+        <div class="hcard"><ul>
+          <li><b>Galerie ↔ Liste</b> – der Ansicht-Button (≡) schaltet zwischen 3D-Buchkacheln und Zeilen-Liste um.</li>
+          <li><b>Cover-Umschalter</b> – der Bild-Button in der Kopfzeile schaltet für Galerie <i>und</i> Liste zwischen echten Covers und Leinen-Platzhaltern um.</li>
+          <li><b>Suchen</b> (🔍) – filtert nach Titel, Autor, Tags.</li>
+          <li><b>Sortieren</b> (⇅) – z. B. Titel, Autor, Bewertung, Datum; Richtung umschaltbar.</li>
+          <li><b>Tags</b> – im Buch-Dialog zuweisen, im Filterbereich ein-/ausblenden; „Nur gefilterten Pool“ würfelt nur innerhalb eines Tags.</li>
+          <li><b>Nach Autor gruppieren</b> – Listenansicht mit Überschriften, Ø-Bewertung und Bücherzahl.</li>
+          <li><b>Auswählen</b> (☑) – mehrere Bücher markieren und gemeinsam verschieben, löschen oder mit Tags versehen.</li>
+        </ul></div>
+      </section>
+      <section id="h-duplikate">
+        <h2><span class="no">7</span>Duplikate prüfen</h2>
+        <div class="hcard"><p>Im ⚙-Menü unter „Daten“. Die Prüfung durchsucht <b>alle drei Listen gleichzeitig</b> und findet:</p><ul>
+          <li><b>Gleiche Titel &amp; Autor</b> – identische Bücher (Groß-/Kleinschreibung und Umlaute egal).</li>
+          <li><b>Ähnliche Titel</b> – Tippfehler („Der Prozes“) oder Untertitel („Fadenkreuze“ ↔ „Schwarze Fadenkreuze“).</li>
+          <li><b>Ähnliche Autoren</b> – Schreibweisen-Dubletten („Strugatzki“ ↔ „Strugazki“, „Ursula Le Guin“ ↔ „Ursula K. Le Guin“). Initialen und Vornamen allein lösen keine Treffer aus.</li>
+        </ul><ul>
+          <li><b>Buch antippen</b> → öffnet das Buch zum Bearbeiten oder Löschen.</li>
+          <li><b>✕</b> → verwirft den Treffer <b>dauerhaft</b>; unten alles wieder einblendbar.</li>
+          <li><b>Schreibweise antippen</b> → übernimmt diese Schreibweise bei <b>allen</b> Büchern der Autoren-Gruppe (mit Sicherheitsfrage).</li>
+        </ul></div>
+      </section>
+      <section id="h-daten">
+        <h2><span class="no">8</span>Daten: CSV &amp; Export</h2>
+        <div class="hcard"><ul>
+          <li><b>CSV / ZIP importieren</b> – nimmt CSV- oder ZIP-Dateien (mit Bildern) an; Vorlage ist der eigene Export. Doppelte (gleicher Titel &amp; Autor) können übersprungen werden; Zielliste frei wählbar. Alte Exporte mit „Archiviert am“ werden genau so gelesen wie neue mit „Explore am“.</li>
+          <li><b>Als CSV exportieren</b> – eine Datei oder drei (Pool / Gelesen / Explore), optional mit allen Bildern im Ordner „bilder“.</li>
+          <li><b>Für Desktop-App exportieren</b> – ZIP mit Buchdaten und Bildern.</li>
+          <li>Exportierte CSVs öffnen direkt in Excel (Semikolon-getrennt, Umlaute sicher).</li>
+        </ul></div>
+      </section>
+      <section id="h-links">
+        <h2><span class="no">9</span>Geteilte Links („Gelesen“)</h2>
+        <div class="hcard"><p>Im ⚙-Menü: Leselink mit Ablaufzeit erstellen (1 Tag bis 1 Jahr). Wer den Link hat, sieht die <b>Gelesen</b>-Liste nur lesend (siehe „Rollen“). Links jederzeit löschbar; abgelaufene verfallen automatisch.</p></div>
+      </section>
+      <section id="h-darstellung">
+        <h2><span class="no">10</span>Einstellungen &amp; Darstellung</h2>
+        <div class="hcard"><ul>
+          <li><b>Darstellung</b> – „Wie System“, „Hell“, „Dunkel“. Standard ist Dunkel; die Auswahl wird gespeichert.</li>
+          <li><b>Version</b> – oben rechts in der Kopfzeile. Nach Updates: Seite mit <span class="kbd">Strg</span>+<span class="kbd">Umschalt</span>+<span class="kbd">R</span> neu laden.</li>
+          <li><b>Abmelden</b> – am Ende des ⚙-Menüs.</li>
+        </ul></div>
+      </section>
+      <section id="h-rollen">
+        <h2><span class="no">11</span>Rollen: Editor &amp; Leser</h2>
+        <div class="hcard"><ul>
+          <li><b>Editor</b> (angemeldet) – darf alles: hinzufügen, bearbeiten, löschen, Duplikate pflegen, Export/Import.</li>
+          <li><b>Leser</b> (über geteilten Link) – sieht die Gelesen-Liste mit Bewertungen, kann aber nichts ändern; Verwaltungswerkzeuge und diese Anleitung sind ausgeblendet.</li>
+        </ul></div>
+      </section>
+      <section id="h-tipps">
+        <h2><span class="no">12</span>Tipps</h2>
+        <div class="hcard"><ul>
+          <li><b>Seite aktualisieren:</b> GitHub Pages hält Seiten bis zu ~10 Minuten vor – nach einem Update mit <span class="kbd">Strg</span>+<span class="kbd">Umschalt</span>+<span class="kbd">R</span> neu laden und die Versionsnummer prüfen.</li>
+          <li><b>Speicher:</b> Sehr große Originale können den Firebase-Speicher füllen – der Export als ZIP ist die Sicherungskopie.</li>
+          <li><b>KI-Kontingent:</b> Die Bilderkennung nutzt das kostenlose Gemini-Tageskontingent; ist es aufgebraucht, pausiert die Erkennung bis zum nächsten Tag.</li>
+          <li><b>Tastatur:</b> <span class="kbd">Leertaste</span> würfelt das nächste Buch (wenn kein Dialog offen ist), <span class="kbd">Esc</span> schließt Menüs und Fenster.</li>
+        </ul></div>
+      </section>
+      <p class="hnote" style="text-align:center;padding:10px 0 2px">Diese Anleitung öffnet sich im App-Fenster und ist nur angemeldet sichtbar.</p>
+    </div>
+  </div>
+</div>
 <div class="toast glass" id="toast"></div>
 
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.62.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.63.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -928,21 +1065,37 @@
     const x = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
     let h = 0; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
     const hue = h % 360;
-    const wrap = (t, n, max) => { const out = []; let line = "";
+    const wrap = (t, n, max) => { const out = []; let line = "", trunc = false;
       for (const w of String(t).split(/\s+/).filter(Boolean)){
         if ((line + " " + w).trim().length > n && line){ out.push(line); line = w; } else line = (line + " " + w).trim();
       }
       if (line) out.push(line);
-      if (out.length > max){ out.length = max; out[max - 1] = out[max - 1].replace(/.{0,2}$/, "…"); }
-      return out; };
-    const tl = wrap(b.title || "Ohne Titel", 13, 5), al = wrap(b.author || "", 15, 2);
+      if (out.length > max){ out.length = max; out[max - 1] = out[max - 1].replace(/.{0,2}$/, "…"); trunc = true; }
+      return { lines: out, trunc }; };
+    // 10 % der Buchbreite (400) als Rand auf allen Seiten → Textbereich 320 px breit
+    const PAD = 40, TW = 400 - 2 * PAD;
+    // Zu langer Text wird verkleinert, statt abgeschnitten zu werden
+    const fitText = (text, baseFs, maxLines, cw, lh) => {
+      for (let scale = 1; scale >= 0.4; scale -= 0.05){
+        const fs = Math.round(baseFs * scale * 10) / 10;
+        const n = Math.max(4, Math.floor(TW / (cw * fs)));
+        const r = wrap(text, n, maxLines);
+        if (!r.trunc) return { lines: r.lines, fs, lh: Math.round(lh * scale * 10) / 10 };
+      }
+      const fs = Math.round(baseFs * 0.4 * 10) / 10;
+      return { lines: wrap(text, Math.max(4, Math.floor(TW / (cw * fs))), maxLines).lines, fs, lh: Math.round(lh * 0.4 * 10) / 10 };
+    };
+    const T = fitText(b.title || "Ohne Titel", 44, 5, 0.58, 52);
+    const A = fitText(b.author || "", 35, 2, 0.56, 42);
     const ty = 150, ay = 470;
     const hue2 = (hue + 30) % 360;
     // Leinen-Einband: entsättigte Farbe + grobe Webstruktur, Schrift geprägt (vertieft: Schatten oben, Licht unten)
-    const emboss = (t, x0, y0, ff, fs, fill) =>
-      `<text x="${x0}" y="${y0 - 1.6}" font-family="${ff}" font-size="${fs}" font-weight="700" fill="rgba(0,0,0,.5)" text-anchor="middle">${t}</text>` +
-      `<text x="${x0}" y="${y0 + 1.4}" font-family="${ff}" font-size="${fs}" font-weight="700" fill="rgba(255,255,255,.32)" text-anchor="middle">${t}</text>` +
-      `<text x="${x0}" y="${y0}" font-family="${ff}" font-size="${fs}" font-weight="700" fill="${fill}" text-anchor="middle">${t}</text>`;
+    const emboss = (t, x0, y0, ff, fs, fill, sq) => {
+      const extra = sq ? ` textLength="${TW}" lengthAdjust="spacingAndGlyphs"` : "";
+      return `<text x="${x0}" y="${y0 - 1.6}" font-family="${ff}" font-size="${fs}" font-weight="700" fill="rgba(0,0,0,.5)" text-anchor="middle"${extra}>${t}</text>` +
+        `<text x="${x0}" y="${y0 + 1.4}" font-family="${ff}" font-size="${fs}" font-weight="700" fill="rgba(255,255,255,.32)" text-anchor="middle"${extra}>${t}</text>` +
+        `<text x="${x0}" y="${y0}" font-family="${ff}" font-size="${fs}" font-weight="700" fill="${fill}" text-anchor="middle"${extra}>${t}</text>`;
+    };
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600">
       <defs>
         <pattern id="ln" width="14" height="14" patternUnits="userSpaceOnUse">
@@ -955,8 +1108,8 @@
       <rect width="400" height="600" fill="url(#ln)"/>
       <rect x="0" y="428" width="400" height="172" fill="hsl(${hue2} 12% 33%)"/>
       <rect x="0" y="428" width="400" height="4" fill="rgba(0,0,0,.25)"/>
-      ${tl.map((l, i) => emboss(x(l), 200, ty + i * 52, "Georgia,serif", 44, `hsl(${hue} 18% 80%)`)).join("")}
-      ${al.map((l, i) => emboss(x(l), 200, ay + i * 42, "Helvetica,Arial,sans-serif", 35, `hsl(${hue2} 14% 76%)`)).join("")}
+      ${T.lines.map((l, i) => emboss(x(l), 200, ty + i * T.lh, "Georgia,serif", T.fs, `hsl(${hue} 18% 80%)`, l.length * 0.58 * T.fs > TW)).join("")}
+      ${A.lines.map((l, i) => emboss(x(l), 200, ay + i * A.lh, "Helvetica,Arial,sans-serif", A.fs, `hsl(${hue2} 14% 76%)`, l.length * 0.56 * A.fs > TW)).join("")}
     </svg>`;
     const uri = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
     phCache.set(key, uri);
@@ -3357,7 +3510,25 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
     if ($("#book")) renderStage(false);   // Würfel-Stage mit umschalten, falls gerade ein Buch gezeigt wird
   });
 
-  $("#helpBtn").addEventListener("click", () => { closeSettingsMenu(); location.href = "anleitung.html"; });
+  // Anleitung als App-Fenster (nur angemeldet sichtbar, siehe init: helpBtn.hidden)
+  const openHelp = () => { closeSettingsMenu(); $("#helpSheet").classList.add("open"); };
+  const closeHelp = () => $("#helpSheet").classList.remove("open");
+  $("#helpBtn").addEventListener("click", openHelp);
+  $("#helpClose").addEventListener("click", closeHelp);
+  $("#helpSheet").addEventListener("click", e => { if (e.target.id === "helpSheet") closeHelp(); });
+  const helpToc = $("#helpToc"), helpBody = $("#helpBody");
+  if (helpToc && helpBody){
+    helpToc.innerHTML = [...helpBody.querySelectorAll("section[id]")].map(s => {
+      const h = s.querySelector("h2");
+      const label = (h ? h.textContent : s.id).replace(/^\d+/, "").trim();
+      return `<button data-hsec="${s.id}">${esc(label)}</button>`;
+    }).join("");
+    helpToc.addEventListener("click", e => {
+      const b = e.target.closest("[data-hsec]"); if (!b) return;
+      const s = helpBody.querySelector("section[id=" + CSS.escape(b.dataset.hsec) + "]");
+      if (s) helpBody.scrollTo({ top: s.offsetTop - 6, behavior: "smooth" });
+    });
+  }
   $("#logoutBtn").addEventListener("click", async () => {
     closeSettingsMenu();
     try { const a = await claude.use("auth"); if (a && a.signOut) await a.signOut(); } catch(_){}
@@ -3370,6 +3541,7 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
     else if (!$("#settingsMenu").hidden) closeSettingsMenu();
     else if ($("#addSheet").classList.contains("open")) closeAdd();
     else if ($("#dupSheet").classList.contains("open")) $("#dupClose").click();
+    else if ($("#helpSheet").classList.contains("open")) $("#helpClose").click();
   });
   // when the header is stuck and the list changes, jump back to the start of the list
   function keepTop(){ const top = $("#lib").getBoundingClientRect().top; if (top < 0) window.scrollBy(0, top); }
