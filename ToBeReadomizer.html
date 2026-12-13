@@ -905,7 +905,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.58.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.59.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -3500,11 +3500,22 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
     try { return new RegExp("(^| )" + s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "( |$)").test(l); }   // „Ilium" ↔ „Ilium Olympos"
     catch(_){ return false; }
   };
-  const authorsSim = (x, y) => {   // Namen als einzelne Wörter vergleichen: erkennt Reihenfolge, Zusätze und Tippfehler im Nachnamen
+  const authorsSim = (x, y) => {   // Initialen und ähnliche Vornamen allein lösen keinen Treffer aus – es zählt der Nachname (längstes Wort)
     if (dupSim(x, y)) return true;
-    const ta = [...dupNorm(x).split(" ")].filter(Boolean).sort(), tb = [...dupNorm(y).split(" ")].filter(Boolean).sort();
-    if (ta.join("|") === tb.join("|")) return true;   // gleiche Namen, andere Reihenfolge
-    return ta.some(t1 => tb.some(t2 => dupSim(t1, t2)));   // ein Name stimmt fast überein (z. B. Strugatzki / Strugazki)
+    const tx = dupNorm(x).split(" ").filter(Boolean), ty = dupNorm(y).split(" ").filter(Boolean);
+    if (!tx.length || !ty.length) return false;
+    if ([...tx].sort().join("|") === [...ty].sort().join("|")) return true;   // gleiche Namen, andere Reihenfolge
+    const kx = new Set(tx), ky = new Set(ty);
+    const small = tx.length <= ty.length ? tx : ty, big = tx.length <= ty.length ? ky : kx;
+    if (small.length < big.size && small.every(t => big.has(t))) return true;   // gekürzt: „Ursula Le Guin" ↔ „Ursula K. Le Guin"
+    const sur = t => t.reduce((a, b) => b.length > a.length ? b : a, "");   // längstes Wort = vermutlicher Nachname
+    const sx = sur(tx), sy = sur(ty);
+    if (dupSim(sx, sy)) return true;   // z. B. „Strugatzki" ↔ „Strugazki", auch bei Vorname-Zusätzen wie „Arkadi und Boris …"
+    if (sx === sy) {   // Nachname exakt gleich: Tippfehler im zweiten Namenswort, z. B. „Le Guin" ↔ „Le Guinn"
+      const rx = tx.filter(t => t !== sx), ry = ty.filter(t => t !== sy);
+      if (rx.length && ry.length) return rx.some(t1 => ry.some(t2 => dupSim(t1, t2)));
+    }
+    return false;
   };
   const dupCluster = (keyFn, simFn) => {
     const items = books.map(b => ({b, k: keyFn(b)})).filter(it => it.k);
