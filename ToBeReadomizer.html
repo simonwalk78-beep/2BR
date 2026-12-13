@@ -678,7 +678,7 @@
           <button class="themeOpt" data-theme="light" role="menuitemradio">Hell</button>
           <button class="themeOpt" data-theme="dark" role="menuitemradio">Dunkel</button>
           <div class="smsep"></div>
-          <button id="helpBtn" role="menuitem"><span class="msr" aria-hidden="true">menu_book</span>Anleitung</button>
+          <button id="helpBtn" hidden role="menuitem"><span class="msr" aria-hidden="true">menu_book</span>Anleitung</button>
           <button id="logoutBtn" hidden role="menuitem"><span class="msr" aria-hidden="true">logout</span>Abmelden</button>
           <div class="smsep"></div>
           <span class="smcap" id="appVersion" style="padding:4px 12px 2px;display:block">Version</span>
@@ -913,7 +913,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = "1.61.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
+  const APP_VERSION = "1.62.0";   // zweite Zahl = Release; wird im Einstellungs-Menü angezeigt
   let db = null, assets = null, canWrite = false, viewer = false;   // viewer = reiner Lesemodus (nur „Gelesen")
   let books = [];          // {id, assetId, url, title, addedAt}
   let currentId = null;
@@ -3695,6 +3695,7 @@ Antworte nur mit JSON: {"title": string|null, "author": string|null, "isbn": str
     $("#csvLabel").hidden = !canWrite;
     $("#dupCheckBtn").hidden = !canWrite;
     if (canWrite) claude.use("downloads").then(d => { downloads = d; $("#exportDesk").hidden = !d; $("#csvExportBtn").hidden = !d; }).catch(() => {});
+    $("#helpBtn").hidden = !!shareTok;     // Anleitung nur angemeldet sichtbar (bei geteiltem Leselink aus)
     $("#logoutBtn").hidden = !!shareTok;   // angemeldet, wenn die Bibliothek geladen ist (bei geteiltem Link ohne Anmeldung aus)
     $("#libnote").textContent = "";
 
